@@ -611,3 +611,41 @@ what you found. Your instructor will read this.
   camera path is worth it (BarcodeDetector where available, graceful
   paste fallback everywhere — door staff in class have phones/browsers
   of mixed support, so paste is the guaranteed path and camera the bonus).
+
+### Prompt 2: post-Build-9 OpenAPI + README alignment (compare with instructor main)
+- **What I asked:** Compare VibeGate with the instructor's current `main`
+  repository, identify what was missing or different in ours, explain the
+  OpenAPI/README gaps and the earlier no-output check, then update the
+  documentation surface to match the completed Builds 1–9 implementation.
+- **What came back:** a live, drift-guarded OpenAPI contract for the actual
+  final API (`src/http/openapi.js`, served at `GET /openapi.json`), an
+  offline exporter (`npm run export:openapi` → `docs/openapi.json`), and a
+  Scalar documentation page at `/docs.html`. The document covers health,
+  accounts, events, bookings, refund quote/cancel, ticket tokens, waitlist
+  join/list/accept/decline, and staff check-in with Bearer authentication
+  and Build 7–9 error codes. A new test suite proves every documented
+  operation resolves to a real route, the documented inventory exactly
+  matches the registered route inventory, and every `$ref` resolves.
+  The Scalar CDN allowance is scoped only to the `/docs.html` response;
+  application pages retain the strict same-origin CSP. The README was
+  rewritten as a current final-state guide covering setup, the complete
+  user flow, all nine builds, architecture/data invariants, roles/security,
+  configuration, commands, version-control history, layout, documentation
+  links, troubleshooting, and honest limitations.
+- **What was wrong (or "nothing"):** The shipped `docs/openapi.json` was a
+  stale Build 4/5 document and our server returned 404 for
+  `/openapi.json`, so the instructor collection's OpenAPI request failed.
+  The fix was deliberately not copied from the instructor's OpenAPI file:
+  VibeGate documents its additional Build 7–9 endpoints and stricter
+  privacy/refund/waitlist/check-in semantics from its own routes.
+  Documentation-only CSP widening was initially considered with an inline
+  Scalar bootstrap; that was rejected in favour of an external module
+  (`public/js/pages/docs.js`) plus a docs-response-only CSP override in
+  `app.js`, preserving the no-inline-script rule elsewhere. The earlier
+  red `README` historical sections also conflicted with later builds
+  (for example, mock/in-memory wording surviving after real API/SQLite
+  builds); the rewrite removes those contradictions while preserving the
+  per-build history in Git tags, branches, PRs, and this log.
+  Verified: OpenAPI + Build 9 HTTP suites pass; full suite now 145/145;
+  live smoke checks return the VibeGate 3.1 document, serve `/docs.html`
+  with CDN allowance, and serve `/` without that allowance.

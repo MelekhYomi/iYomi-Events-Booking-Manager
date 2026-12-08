@@ -2,286 +2,300 @@
 
 **Organizers publish events. Attendees book tickets. Staff check people in with QR codes.**
 
-VibeGate is my capstone build of the Event Ticketing and Booking system,
-built over nine weekly Builds (see [docs/milestones.md](docs/milestones.md)).
-Each Build is a branch (`build-1` … `build-9`) merged into `main`, so the
-Git history *is* the progress report — every commit describes exactly what
-that Build delivered and how it was verified.
+VibeGate is a complete nine-build capstone implementation of the Event Ticketing and Booking system. It includes a terminal domain core, search and sorting, a REST API, SQLite persistence, a browser frontend, authentication and roles, refunds, waitlists, expiry handling, signed QR check-in, security hardening, automated tests, and GitHub Actions CI.
 
-## Brand & design identity
+The repository is organized around the course workflow: each build was developed on a `build-N` branch, merged into `main` through a pull request, and tagged (`build-1` … `build-9`). Later builds deliberately supersede earlier mechanisms where the brief requires it—for example, Build 5 replaced Build 4's in-memory storage with SQLite, and Build 7 replaced Build 6's mock browser API with the real API.
 
-VibeGate has its own identity throughout — deliberately distinct from any
-reference implementation:
+## Quick start
 
-| Element | VibeGate choice |
-|---|---|
-| Name | **VibeGate** |
-| Ink | Deep plum `#1B1230` |
-| Primary accent | Coral `#FF5A5F` → amber `#FFB020` (used sparingly, for actions & highlights) |
-| Paper | Warm off-white `#FBF7F0` |
-| Headings | Fraunces (serif display, with Georgia/system fallback) |
-| Body | Inter (with system-ui fallback) |
-
-The design system lands with the frontend in Build 6
-(`public/css/styles.css`); the terminal demo already speaks in the
-VibeGate voice.
-
-## Status: Builds 1–9 — complete capstone (demo-ready)
-
-### Build 9 — try it (QR tickets + staff door + hardened shell)
+### 1. Check Node
 
 ```bash
-npm run demo:build9   # door walkthrough: wrong-event/forged/attendee refusals, admit, duplicate, headers
-npm start             # attendee: My Tickets shows a scannable QR on paid tickets · staff: Door Check-in page
-npm test              # 141 tests incl. simultaneous-scan and rate-limit suites; CI runs the same on every push
+node --version
 ```
 
-The finished loop: organizer publishes → attendee books/pays → **signed
-QR** on the ticket (payload is only `{ref, iat}` — no personal data) →
-staff scan at the right door admits **exactly once** (CAS claim; duplicates
-refused naming the first scan time, forged/wrong-event/cancelled refused
-distinctly, attendees 403). Hardening: CSP (no inline scripts) +
-nosniff/referrer on every response, per-IP rate limits on login (10/min)
-and check-in (120/min) → 429, `.env.example` + `docs/security-checklist.md`,
-and **GitHub Actions CI** (`.github/workflows/ci.yml`) running `npm test`
-on every push and pull request. Our demo story for the assessor's
-“the AI got this wrong” moment is the Build 7 checkout bug hunt in
-[`docs/debugging-exercise.md`](docs/debugging-exercise.md).
+Node **22.13.0 or newer** is required.
 
-### Build 8 — try it (refund quotes, waitlist offers, expiry)
+### 2. Get the code
 
 ```bash
-npm run demo:build8   # deterministic walkthrough on a fake clock: pay→quote 100%→refund→offer→accept→pay→expiry sweep
-npm start             # browser: cancel a paid ticket (quote first!), join a sold-out waitlist, accept an offer in My Tickets
-npm test              # 128 tests incl. refund boundaries at exactly 7d/2d, CAS double-cancel, offer expiry pass-on
+git clone https://github.com/MelekhYomi/iYomi-Events-Booking-Manager.git
+cd iYomi-Events-Booking-Manager
 ```
 
-The rules, now enforced end-to-end: **refunds** by time-to-event (≥7d
-100%, ≥2d 50%, <2d 0%, floored cents; started events refuse) — cancelling
-always goes through a compare-and-set status transition, so seats release
-**exactly once** even under racing cancel/pay/expire calls. **Pending
-bookings expire** after 15 minutes (maintenance sweep every minute +
-lazy expiry on pay → `BOOKING_EXPIRED`). **Waitlists** are FIFO with
-15-minute offers that *reserve their seats in `sold`* (held seats can't be
-stolen), passing to the next person on decline/expiry. All of it runs on
-an injectable clock (`src/lib/clock.js`) — the tests move time instead of
-waiting for it. One honest note: no instructor debugging-exercise handout
-was in the docs pack, so `docs/debugging-exercise.md` documents our own
-real Build 7 checkout bug hunt instead — swap in the handout when issued.
-
-### Build 7 — try it (sign up → publish → book → My Tickets)
+There are **no npm runtime dependencies**, so `npm install` is not required. Optionally seed three published sample events into the local SQLite database:
 
 ```bash
-npm start                 # http://localhost:3000 — Log in (top right) to begin
-npm test                  # 111 tests incl. auth (signup/login/tokens/roles/privacy) + frontend-api seam
+npm run seed
 ```
 
-The connected flow (all verified in the browser): **Sign up** as an
-*organizer* → land on the **Dashboard** → create a draft → add tiers →
-**Publish** (now on the public home list) → Log out → **Sign up** as an
-*attendee* → open the event → book → pay with a test card (`4242…` pays,
-`4000…0002` declines-and-retries) → **My Tickets** shows the paid booking
-under your account — and only yours. Security shape: passwords scrypt-hashed
-(never stored/returned), HS256 tokens (8h, alg-pinned, tamper/expiry
-refused), role gates server-side (403 wrong role), booking privacy as 404s
-(others' bookings don't exist to you), login failures uniform (no account
-oracle). Set `AUTH_SECRET` in real deployments (boot warns when unset).
-The frontend's one-file swap is done: `public/js/api.js` now `fetch`es the
-real API with your Bearer token; pages never changed their contract.
-
-### Build 6 — try it (the website, on mock data)
+### 3. Run the application
 
 ```bash
-npm start                 # http://localhost:3000 — browse/filter/sort, open an event, book & pay (mock)
-npm run demo:build6       # HTTP + seam checks (pages/assets served, no fetch in pages, no innerHTML)
-npm test                  # 109 tests incl. test/mockApi.test.js (mock contract in Node)
+npm start
 ```
 
-What to see: plum hero with live catalogue stats → search/city/max-price/
-sort (live filtering) → gradient event cards (date badges, Free/low-seats/
-Sold-out states) → event page with selectable tier cards (General
-pre-selected; sold-out tiers disabled) → quantity stepper with live total →
-**Book tickets** holds seats with a **10:00 countdown** → checkout card form
-(test cards on the form itself: `4242…` pays, `4000…0002` declines with
-“seats still held” + retry) → confirmation ticket with the booking
-reference. Architecture: pages call **only** `public/js/api.js` (the seam —
-mock today, one-file `fetch` swap in Build 7); DOM built via `ui.js` `el()`
-with `textContent` everywhere (no `innerHTML`); money formatted in one
-place (`₦`, whole cents underneath). Design: VibeGate plum/coral/amber,
-Fraunces display + Inter body, per-event gradient themes, sticky booking
-rail, fully responsive + reduced-motion respected.
+Then open:
 
-### Build 5 — try it (the last-seat race, before/after)
+- Application: <http://localhost:3000/>
+- API documentation: <http://localhost:3000/docs.html>
+- Live OpenAPI document: <http://localhost:3000/openapi.json>
+- Health: <http://localhost:3000/health>
+
+Stop the server with `Ctrl+C`.
+
+### 4. Run the automated tests
 
 ```bash
-npm run seed      # once: 3 published sample events into data/ticketing.db (idempotent)
-npm run oversell  # 50 buyers race for 1 seat -> 1 succeeds, 49 SOLD_OUT, 1 booking row (SAFE)
-npm start         # data now survives restarts (delete data/ to start over)
-npm test          # 103 tests, incl. test/oversell.test.js (S08 proof; fails if the fix is removed)
+npm test
 ```
 
-Build 5 in one paragraph: storage moved from memory to **SQLite**
-(`node:sqlite`, `src/db/schema.sql` + `src/db/connection.js`, repository in
-`src/repositories/sqlite.js` behind the *same* interface — services
-unchanged; FKs on, WAL for files, every query parameterised, hard rules as
-DB constraints incl. `CHECK (sold <= capacity)`). The last-seat race was
-**reproduced first** (50 bookings succeeded into 1 seat; `sold` read 1 while
-50 rows existed — see git history on `build-5`), then fixed in the database:
-one atomic `UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ?
-<= capacity`, whose changed-row count decides the winner (`reserveSeats` in
-both repositories; memory edition is check+set with no `await` between).
-No lock variable, no double-check — either still reads a stale number or
-only exists inside one process (full reasoning in `docs/ai-log.md`).
+The suite uses Node's built-in test runner. GitHub Actions runs the same command on every push and pull request.
 
-### Build 4 — try it (the API, by hand or by script)
+## Try the complete flow
+
+1. **Sign up as an organizer** from **Log in**.
+2. Open the **Organizer Dashboard**, create an event, add at least one ticket tier, and publish it.
+3. Log out and **sign up as an attendee** (or use a private browser window).
+4. Browse/search events, open the published event, choose a tier and quantity, and book tickets.
+5. Pay with a mock test card:
+   - `4242 4242 4242 4242` succeeds.
+   - `4000 0000 0000 0002` declines and leaves the booking pending for retry.
+6. Open **My Tickets** to see the booking and, after payment, its signed QR code.
+7. Sign up/login as **staff**, open **Door Check-in**, select the same event, and paste or scan the QR token. The first scan admits the ticket; a second scan is refused with the first check-in time.
+
+A fresh clone contains no user accounts. The seed script creates sample events only; users must sign up through the application.
+
+### Refund and waitlist scenario
+
+Use an organizer account to publish a one-seat tier. One attendee can book and pay for it; another attendee can then join the waitlist. When the paid attendee cancels:
+
+1. My Tickets first shows a refund quote based on time until the event.
+2. Confirming the cancel refunds by policy and releases the seat exactly once.
+3. The waitlist head receives a 15-minute offer in **Seat offers**.
+4. Accepting creates a pending booking that can then be paid through **Pay now**.
+
+Unpaid bookings also expire after 15 minutes. A periodic maintenance job and lazy expiry checks release seats and pass offers onward.
+
+## The three hard problems and how VibeGate solves them
+
+### 1. Overselling
+
+One ticket remains and fifty buyers request it simultaneously. VibeGate uses one atomic SQLite reservation:
+
+```sql
+UPDATE ticket_tiers
+SET sold = sold + ?
+WHERE id = ? AND sold + ? <= capacity;
+```
+
+Only the request that changes a row wins. The memory repository implements the same contract with an uninterruptible check-and-set. Run:
 
 ```bash
-npm run demo:build4       # 11-step API walkthrough over real HTTP (create→tier→publish→search→book→decline→pay→sell-out→cancel→reuse)
-npm start                 # then drive it yourself with curl — see docs/api-examples.md
-npm test                  # 96 tests (API suite: S02–S07 through real HTTP)
+npm run oversell
 ```
 
-End-to-end flow (all in memory for now — restarting clears it; Build 5
-persists): create an event as organizer `org-1` (`x-user-id` header) → add
-tiers → publish → anyone searches `GET /api/events?city=lagos&sort=price` →
-attendee books (`pending`, reference issued) → pays `tok_success`
-(`tok_declined` → 402, stays pending, retry freely) → cancelling unpaid
-frees seats; paid cancels are refused until Build 8 refunds. Every error is
-`{"error":{"code","message"}}` (401 no identity, 402 declined, 403 not
-yours, 404 missing, 409 state clashes). Hoppscotch users can import
-`docs/hoppscotch/build-4.collection.json` + the local environment and run
-the folders in order. Architecture: routes (`src/http/routes.js`,
-translation only) → services (`src/services/`, all rules, repository
-injected) → domain (reused, not copied) + memory repository
-(`src/repositories/memory.js`, async interface Build 5's SQLite mirrors)
-+ mock gateway (`src/lib/mockPaymentGateway.js`, token-only, idempotent
-per booking reference). Known Build 4 limit, fixed next build: booking
-reads-checks-writes across `await`s, so simultaneous last-seat requests
-can oversell — Build 5 makes it atomic in SQLite (S08).
+Expected result: **1 succeeds, 49 receive `SOLD_OUT`, and exactly 1 booking row exists**.
 
-Each Build ships a **runnable showcase you can render and test yourself**
-(`npm run demo`, `npm run demo:build2`, `npm run demo:build3`, …).
-Build 3 adds the web server — from here on, “render it” also means
-opening your browser.
+### 2. Refunds
 
-### Build 3 — try it (this one renders in your browser)
+Paid cancellations use a pure time-to-event policy:
 
-```bash
-npm start                 # http://localhost:3000  — the VibeGate static site from public/
-npm run demo:build3       # 10-check HTTP self-test (health, static, error shapes, traversal…)
-npm run demo:build3 -- --serve   # same server, stays up for browsing (or just use npm start)
-npm test                  # 81 tests: state machine (exhaustive), router, real-HTTP shell
-```
+| Time until event start | Refund |
+|---|---:|
+| 7 days or more | 100% |
+| 2 days or more | 50% |
+| Under 2 days | 0% |
+| Event already started | Refused with `EVENT_STARTED` |
 
-Open http://localhost:3000 — you should see the VibeGate page served from
-`public/index.html`; its “Check it yourself” links hit `/health` (JSON
-`{"status":"ok"}`), `/css/styles.css`, and an unknown API route (the
-standard JSON 404). Build 3 delivered: the layered architecture in
-[docs/architecture.md](docs/architecture.md), the booking life cycle as
-frozen data + `canTransition`/`assertTransition` in
-`src/domain/bookingStateMachine.js` (e.g. paying a *cancelled* booking is
-`INVALID_TRANSITION`), and the `node:http` shell in `src/http/` (tiny
-`:param` router, one JSON error shape for everything, status mapping in
-one place, static files that provably cannot escape `public/`). No API
-routes yet — those are Build 4.
+Exact boundaries belong to the better tier, and money is floored to whole cents. A compare-and-set (CAS) booking transition ensures only one caller can refund/release a booking.
 
-### Build 2 — try it
+### 3. Waitlists
 
-```bash
-npm run demo:build2   # publish controls, public list, search/filter/sort story
-npm test              # 50 tests: S02–S06 + S16 criteria, edge cases included
-```
+Sold-out tiers use a strict FIFO queue. When seats free up, the head is offered them for 15 minutes. Offered seats are reserved in the tier's `sold` count immediately, so direct bookings cannot steal them. Declining or expiring passes the offer to the next person in line.
 
-What to look for in the showcase: publishing the tierless “Empty Shopfront”
-is refused `INVALID_STATE`; unpublishing hides Lagos Tech Meetup from the
-public list (republishing restores it); `q="JAZZ"`, venue text, exact city,
-the Dec-5-only date window (17:00 events included), the ₦3,000 price cap and
-`onlyAvailable` each narrow the same list; the final section proves the
-original list order is **identical** before and after searching/sorting.
-Section 3 criteria are one line each in `scripts/demo-build2.js` — edit one
-and re-run to experiment.
+## Builds delivered
 
-**You deliver (Build 1):** events, ticket tiers, bookings with a capacity
-rule, a first-in-first-out waitlist, and fast lookup of a booking by its
-reference code. It runs in the terminal. No server, no database.
-
-Run it (Node ≥ 22.13, no packages to install — this project uses none):
-
-```bash
-npm run demo        # the whole story: sell-out, refusal, waitlist, cancel, next in line
-npm run benchmark   # Map.get vs Array.find over 100,000 bookings
-npm test            # Build 1 rule tests (node:test)
-```
-
-Expected demo beats: Tunde books 2 of 3 seats → Ngozi takes the last one →
-Ibrahim is refused `SOLD_OUT` and nothing changes → Efua and Segun join the
-waitlist → Tunde cancels (seats released exactly once) → **Efua is named
-next in line**. Ids and booking references change on every run; that is
-expected (they are generated with `node:crypto`).
-
-The benchmark stores 100,000 bookings, then looks up 500 references by
-`Array.find` (O(n) scan per lookup) and by `Map.get` (O(1) hash index).
-On the machine this was built on: ~997 ms vs ~2 ms — roughly **450×
-faster**, and the gap grows with the number of bookings. That is why the
-store keeps a `bookingsByReference` Map beside the booking list.
-
-### Build 1 code, in reading order
-
-1. `src/domain/errors.js` — one `DomainError` type carrying a stable,
-   machine-readable `code` (`VALIDATION`, `NOT_FOUND`, `SOLD_OUT`, …).
-2. `src/domain/ids.js` — `newId()` / `newReference()` from `node:crypto`
-   (never `Math.random`); references avoid 0/O and 1/I so they can be read aloud.
-3. `src/domain/waitlistQueue.js` — FIFO queue as a linked list with private
-   `#head`/`#tail`/`#size`; enqueue/dequeue/peek/size are all O(1).
-4. `src/domain/inventory.js` — `createStore`, `createEvent`, `addTier`,
-   `bookTickets`, `cancelBooking`, `findBookingByReference`, `joinWaitlist`
-   (+ `seatsLeft`, `offerNextOnWaitlist`, `MAX_TICKETS_PER_BOOKING`).
-   Money is whole cents; a failed booking changes nothing.
-5. `scripts/demo.js` / `scripts/benchmark-lookup.js` — the story and the proof.
-
-### Build 2 code, in reading order
-
-1. `src/domain/validation.js` — the shared input rules, extracted unchanged
-   from Build 1's `inventory.js` (`requireText`, `requireWholeNumber`,
-   `requireDate`, `requireQuantity`, `seatsLeft`, `MAX_TICKETS_PER_BOOKING`,
-   plus the `SOLD_OUT` guard). One home so domain, API and UI enforce one rule.
-2. `src/domain/sorting.js` — hand-written **stable merge sort** (O(n log n)):
-   new array out, input never touched, equal keys keep original order. The
-   built-in array sort is not used anywhere in `src/`.
-3. `src/domain/eventSearch.js` — pure S05 functions: `summarizeEvent`,
-   `filterEvents` (text/city/date-range/price/availability),
-   `sortEvents` (`date`/`price`/`availability`, ties by title then id),
-   `searchEvents` (filter → sort).
-4. `publishEvent` / `unpublishEvent` / `listEventSummaries` in
-   `src/domain/inventory.js` — S04 visibility: drafts hidden by default,
-   tierless events cannot publish (`INVALID_STATE`).
-5. `scripts/demo-build2.js` (`npm run demo:build2`) — the renderable story;
-   `test/sorting.test.js`, `test/eventSearch.test.js`, `test/publish.test.js`
-   — one test per acceptance criterion (50 tests total, all passing).
-
-## The nine Builds
-
-| Build | Milestone | Status |
+| Build | Final outcome | How to run / verify |
 |---|---|---|
-| 1 | Domain core in the terminal | ✅ done |
-| 2 | Event search, sorting, backlog, first tests (S02–S06, S16) | ✅ done — `npm run demo:build2` |
-| 3 | Architecture, state machine, server skeleton | ✅ done — `npm start` + `npm run demo:build3` |
-| 4 | Working REST API (in memory) (S02–S07) | ✅ done — `npm run demo:build4` / `docs/api-examples.md` |
-| 5 | SQLite and the overselling fix (S08) | ✅ done — `npm run oversell` (1 winner / 49 SOLD_OUT) |
-| 6 | Frontend on mock data (S05–S07) | ✅ done — `npm start` (browse → book → mock pay in browser) |
-| 7 | Login, roles and a connected app (S01, S13, S02–S04) | ✅ done — sign up → publish → book/pay → My Tickets (browser-verified) |
-| 8 | Refunds, waitlist, expiry, real test suite (S09–S12) | ✅ done — `npm run demo:build8`; browser-verified refund + waitlist-offer flow |
-| 9 | QR check-in, CI, security, demo-ready (S14–S16) | ✅ done — `npm run demo:build9`; browser-verified door flow |
+| 1 | Terminal domain core: events, tiers, bookings, capacity rule, linked-list FIFO waitlist, O(1) reference lookup | `npm run demo`; `npm run benchmark` |
+| 2 | Pure search/filter/sort with a hand-written stable merge sort; publish/unpublish; first full domain test suites | `npm run demo:build2` |
+| 3 | Layered architecture, booking state machine, `node:http` router/shell, `/health`, contained static serving | `npm run demo:build3` |
+| 4 | REST API initially in memory: events, tiers, search, bookings, mock payment, cancellation | `npm run demo:build4`; see `docs/api-examples.md` |
+| 5 | SQLite persistence and atomic oversell fix | `npm run seed`; `npm run oversell` |
+| 6 | Browser frontend initially on mock data: browse/filter/sort, tiers, quantity picker, checkout and hold countdown | Historical state is at tag `build-6`; current UI is API-connected |
+| 7 | Signup/login, scrypt passwords, HS256 tokens, roles, privacy, organizer dashboard, My Tickets; frontend switched to real API | `npm start` |
+| 8 | Refund policy/quotes, pending expiry, FIFO waitlist offers, maintenance sweeps | `npm run demo:build8` |
+| 9 | Signed QR tickets, staff check-in, duplicate/forgery protection, security headers, rate limiting, CI | `npm run demo:build9` |
 
-Full criteria per Build: [docs/build-1.md](docs/build-1.md) …
-[docs/build-9.md](docs/build-9.md). Backlog: [docs/user-stories.md](docs/user-stories.md).
+The complete endpoint contract is documented in the live OpenAPI document. Generate the offline snapshot with:
 
-## Rules of the road
+```bash
+npm run export:openapi
+```
 
-- Work on `build-N`, merge to `main` through a pull request. Never push straight to `main`.
-- Every Build ships something the student can **render and test directly** (`demo:build-N` script for terminal builds, later the running server/UI) — you should never have to trust that a Build works without seeing it.
-- Never commit secrets, passwords, `.env` files, or local database files (`data/` is git-ignored).
-- Money is whole cents/kobo, never decimals.
-- **Every meaningful line of code carries a comment** — what the line does, what it represents, and why it is written that way. Blank lines and lone closing braces are the only exceptions. This applies to every file in every Build, and is stated in the header of `src/domain/errors.js`.
-- Every significant AI prompt gets an entry in [docs/ai-log.md](docs/ai-log.md):
-  what was asked, what came back, and what was wrong.
+That writes `docs/openapi.json` from `src/http/openapi.js`, the same object served at `/openapi.json`.
+
+## Architecture
+
+VibeGate uses a layered architecture. Nothing calls upward.
+
+```text
+HTTP routes
+  -> services
+     -> domain rules
+     -> repositories
+        -> SQLite / in-memory store
+```
+
+| Layer | Location | Responsibility |
+|---|---|---|
+| HTTP shell | `src/http/app.js`, `src/http/router.js` | Routing, JSON parsing, static files, uniform errors, security headers |
+| Routes/guards | `src/http/routes.js`, `src/http/guards.js` | HTTP translation, Bearer-token authentication, role gates |
+| Services | `src/services/` | Event, booking, auth, seat, waitlist, and check-in rules |
+| Domain | `src/domain/` | Validation, search/sorting, inventory rules, state machine, refund policy |
+| Repositories | `src/repositories/` | Data access only; memory and SQLite implement the same async interface |
+| Database | `src/db/` | SQLite schema and connection/migrations |
+| Jobs | `src/jobs/maintenance.js` | Offer and pending-booking expiry sweeps |
+| Browser | `public/` | Home, event checkout, login, tickets/QR, organizer dashboard, staff door |
+| Scripts/tests | `scripts/`, `test/` | Runnable demonstrations and automated verification |
+
+See [`docs/architecture.md`](docs/architecture.md) for diagrams, the data model, and the booking lifecycle.
+
+### Data and lifecycle invariants
+
+- Money is always whole cents/kobo, never floating-point currency.
+- Booking states are `pending`, `paid`, `cancelled`, `refunded`, and `checked_in`.
+- Legal booking moves are:
+  - `pending → paid`
+  - `pending → cancelled`
+  - `paid → checked_in`
+  - `paid → refunded`
+  - `paid → cancelled`
+- `cancelled`, `refunded`, and `checked_in` are final.
+- Repository CAS transitions prevent double refunds, double seat releases, and double check-ins.
+- Waitlist offers reserve seats in `sold` at offer time, preserving strict FIFO without special capacity cases.
+
+## Authentication, roles, and security
+
+| Role | Can do |
+|---|---|
+| `organizer` | Create/edit/publish their own events and tiers |
+| `attendee` | Book, pay, cancel/refund, join waitlists, and view only their own tickets |
+| `staff` | Admit signed QR tickets at an event door |
+
+Security controls include:
+
+- Passwords hashed with scrypt; hashes are never returned by the API.
+- HS256 bearer tokens with algorithm pinning and expiry.
+- Uniform login failures for unknown email and wrong password.
+- Server-side role checks; hiding UI controls is never treated as security.
+- Booking privacy: another attendee receives `404`, not confirmation that the booking exists.
+- Separate secrets for login tokens and QR ticket tokens.
+- Content Security Policy with no inline application scripts, `nosniff`, referrer restrictions, and framing protections.
+- Per-IP sliding-window limits: login 10/minute and check-in 120/minute.
+- Parameterized SQL and text-only DOM rendering (`textContent`, no data `innerHTML`).
+
+See [`docs/security-checklist.md`](docs/security-checklist.md) for the threat-to-control map and honest limitations.
+
+## Configuration
+
+Copy the contract in [`.env.example`](.env.example) if you need custom settings. Do not commit a real `.env`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | HTTP listen port |
+| `DATABASE_PATH` | `data/ticketing.db` | SQLite file path |
+| `AUTH_SECRET` | Random per boot if unset | Signs login tokens; set a long random value for real deployments |
+| `TICKET_SECRET` | Random per boot if unset | Signs QR ticket tokens; must be separate from `AUTH_SECRET` |
+
+If either secret is unset, startup prints a warning and issued tokens/QRs stop validating after restart.
+
+## Useful commands
+
+```bash
+npm start                 # Run the full application
+npm test                  # Run all automated tests
+npm run seed              # Seed sample published events locally
+npm run oversell          # Demonstrate the last-seat race result
+npm run export:openapi    # Regenerate docs/openapi.json from src/http/openapi.js
+
+npm run demo              # Build 1 terminal story
+npm run benchmark         # Build 1 Map vs Array.find benchmark
+npm run demo:build2       # Build 2 search/publish showcase
+npm run demo:build3       # Build 3 HTTP self-check
+npm run demo:build4       # API walkthrough (now auth-aware)
+npm run demo:build6       # Frontend serving and seam regression check
+npm run demo:build8       # Refund/waitlist/expiry walkthrough on a fake clock
+npm run demo:build9       # QR door/security walkthrough
+```
+
+There is no `demo:build5` or `demo:build7` script because Build 5 is demonstrated by `seed`/`oversell`, and Build 7 is demonstrated through the connected browser flow and automated auth/frontend tests.
+
+## Version-control history
+
+The course workflow is preserved in GitHub history:
+
+- Branches: `build-1` … `build-9`
+- Pull requests: #1–#9, all merged into `main`
+- Tags: `build-1` … `build-9`
+- Main currently represents the completed Build 9 application plus the post-Build-9 OpenAPI/README alignment.
+
+Rules of the road:
+
+- Work on `build-N`, open a pull request into `main`, and merge it.
+- Never commit secrets, passwords, `.env` files, or local database files.
+- Money remains whole cents/kobo.
+- Every meaningful line of project code carries a comment explaining what it does, what it represents, and why it is written that way. Blank lines and lone closing braces are the only exceptions.
+- Significant AI-assisted work is documented in [`docs/ai-log.md`](docs/ai-log.md).
+
+## Project layout
+
+```text
+.github/workflows/      GitHub Actions CI
+docs/                   Build briefs, stories, architecture, API and security docs
+public/                 Browser HTML, CSS, API seam, session, pages, vendored QR encoder
+scripts/                Demos, seed/oversell tools, OpenAPI exporter
+src/config.js           Validated environment configuration
+src/db/                 SQLite schema and connection/migrations
+src/domain/             Pure rules: validation, search/sort, inventory, state machine, refunds
+src/http/               Router, shell, routes, guards, OpenAPI, security headers
+src/jobs/               Maintenance/expiry sweeps
+src/lib/                Clock, password/token helpers, mock gateway, rate limiting
+src/repositories/       Memory and SQLite repositories
+src/services/           Auth, events, bookings, seats/waitlist, check-in
+src/server.js           Composition root and server startup
+test/                   Node test suites
+```
+
+## Documentation
+
+- [Milestones](docs/milestones.md)
+- [Build 1](docs/build-1.md) · [Build 2](docs/build-2.md) · [Build 3](docs/build-3.md) · [Build 4](docs/build-4.md) · [Build 5](docs/build-5.md) · [Build 6](docs/build-6.md) · [Build 7](docs/build-7.md) · [Build 8](docs/build-8.md) · [Build 9](docs/build-9.md)
+- [User stories and acceptance criteria](docs/user-stories.md)
+- [Architecture](docs/architecture.md)
+- [API examples](docs/api-examples.md)
+- [Security checklist](docs/security-checklist.md)
+- [Debugging exercise](docs/debugging-exercise.md)
+- [AI log](docs/ai-log.md)
+
+## Troubleshooting
+
+| Problem | Action |
+|---|---|
+| `command not found: node` | Install Node 22.13 or newer and open a new terminal. |
+| `SyntaxError: Cannot use import statement` or unknown-option errors | Upgrade Node to 22.13 or newer. |
+| `Cannot find module` | Run commands from the repository root, where `package.json` is. |
+| `EADDRINUSE` / port already in use | Stop the other server or run with another port, for example `$env:PORT=3100; npm start` in PowerShell. |
+| Login is rejected after restart | That is expected when `AUTH_SECRET` is unset because a random per-boot secret is used. Log in again or set stable secrets. |
+| QR stops validating after restart | Set a stable `TICKET_SECRET`; unset means a random per-boot QR secret. |
+| Seeded events are missing | Run `npm run seed`; note it intentionally does not duplicate into a non-empty database. Delete the local `data/` folder only if you want a fresh local database. |
+| Camera scan unavailable | Use paste instead. Camera scanning requires browser `BarcodeDetector` support and permission; paste works everywhere. |
+
+## Known scope and limitations
+
+- Payments are simulated with mock tokens; no real money moves and card numbers never reach the API.
+- Rate limiting is in-memory per process and resets on restart.
+- The app does not terminate TLS itself; use HTTPS at the hosting layer for real deployment.
+- The documentation page at `/docs.html` loads Scalar from a CDN. That allowance is scoped only to the docs response; application pages retain the stricter same-origin CSP.
+- QR encoding uses a vendored MIT-licensed encoder in `public/js/qr.js`; VibeGate has no npm dependencies.

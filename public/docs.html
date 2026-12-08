@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- VibeGate · public/docs.html · Post-Build-9 alignment — interactive API reference. -->
+<!-- COMMENTING STANDARD: every meaningful line/section is commented (see src/domain/errors.js). -->
+<html lang="en">
+  <!-- Head: charset/viewport/title for the documentation shell. -->
+  <head>
+    <!-- Charset first: UTF-8 for API text and examples. -->
+    <meta charset="utf-8" />
+    <!-- Viewport: responsive documentation layout on phones/tablets. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Tab title for the VibeGate API reference. -->
+    <title>VibeGate API docs</title>
+  </head>
+  <!-- Body: Scalar mounts the interactive reference into #app from /openapi.json. -->
+  <body>
+    <!-- Documentation mount point (filled by the Scalar browser bundle below). -->
+    <div id="app"></div>
+    <!-- Scalar renders /openapi.json as interactive docs. It runs in the browser
+         only; VibeGate itself still has no npm packages. The CDN library is
+         allowed only on this docs response (see app.js servePublicFile). -->
+    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.72.4/dist/browser/standalone.js"></script>
+    <!-- External bootstrap (module): keeps the page free of inline scripts. -->
+    <script type="module" src="/js/pages/docs.js"></script>
+  </body>
+</html>
