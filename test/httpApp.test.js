@@ -31,6 +31,9 @@ import { createAppServer } from '../src/http/app.js';
 // createVibeGateServer — server.js wiring (also proves import does NOT listen).
 import { createVibeGateServer } from '../src/server.js';
 
+// createMemoryRepository — injected here so the wiring test never opens the real data file.
+import { createMemoryRepository } from '../src/repositories/memory.js';
+
 // listen(server): bind an ephemeral loopback port; resolve the chosen port.
 function listen(server) {
   return new Promise((resolvePromise) => { // Wrap listen's callback in a promise.
@@ -192,7 +195,7 @@ describe('http shell (app.js)', () => {
   // Case: server.js wiring — createVibeGateServer() serves /health, and importing it did NOT listen.
   // (If the entry-point guard leaked, this test process would hold port 3000 open and never exit.)
   it('server.js factory builds a working shell without listening on import', async () => {
-    const wiredServer = createVibeGateServer(); // Composition root output (built, not listening).
+    const wiredServer = createVibeGateServer({ repository: createMemoryRepository() }); // Composition root output (built, not listening; memory repo keeps the test off the real DB file).
     const wiredPort = await listen(wiredServer); // Test listens ephemerally...
     try { // ...probe it...
       const response = await fetch(`http://127.0.0.1:${wiredPort}/health`); // Health via the wired server...

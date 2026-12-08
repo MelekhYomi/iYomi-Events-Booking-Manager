@@ -26,7 +26,29 @@ The design system lands with the frontend in Build 6
 (`public/css/styles.css`); the terminal demo already speaks in the
 VibeGate voice.
 
-## Status: Builds 1–4 — domain core, search/sort, HTTP shell, REST API
+## Status: Builds 1–5 — domain core … REST API on SQLite, oversell fixed
+
+### Build 5 — try it (the last-seat race, before/after)
+
+```bash
+npm run seed      # once: 3 published sample events into data/ticketing.db (idempotent)
+npm run oversell  # 50 buyers race for 1 seat -> 1 succeeds, 49 SOLD_OUT, 1 booking row (SAFE)
+npm start         # data now survives restarts (delete data/ to start over)
+npm test          # 103 tests, incl. test/oversell.test.js (S08 proof; fails if the fix is removed)
+```
+
+Build 5 in one paragraph: storage moved from memory to **SQLite**
+(`node:sqlite`, `src/db/schema.sql` + `src/db/connection.js`, repository in
+`src/repositories/sqlite.js` behind the *same* interface — services
+unchanged; FKs on, WAL for files, every query parameterised, hard rules as
+DB constraints incl. `CHECK (sold <= capacity)`). The last-seat race was
+**reproduced first** (50 bookings succeeded into 1 seat; `sold` read 1 while
+50 rows existed — see git history on `build-5`), then fixed in the database:
+one atomic `UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ?
+<= capacity`, whose changed-row count decides the winner (`reserveSeats` in
+both repositories; memory edition is check+set with no `await` between).
+No lock variable, no double-check — either still reads a stale number or
+only exists inside one process (full reasoning in `docs/ai-log.md`).
 
 ### Build 4 — try it (the API, by hand or by script)
 
@@ -162,7 +184,7 @@ store keeps a `bookingsByReference` Map beside the booking list.
 | 2 | Event search, sorting, backlog, first tests (S02–S06, S16) | ✅ done — `npm run demo:build2` |
 | 3 | Architecture, state machine, server skeleton | ✅ done — `npm start` + `npm run demo:build3` |
 | 4 | Working REST API (in memory) (S02–S07) | ✅ done — `npm run demo:build4` / `docs/api-examples.md` |
-| 5 | SQLite and the overselling fix (S08) | ⏳ |
+| 5 | SQLite and the overselling fix (S08) | ✅ done — `npm run oversell` (1 winner / 49 SOLD_OUT) |
 | 6 | Frontend on mock data (S05–S07) | ⏳ |
 | 7 | Login, roles and a connected app (S01, S13, S02–S04) | ⏳ |
 | 8 | Refunds, waitlist, expiry, real test suite (S09–S12) | ⏳ |

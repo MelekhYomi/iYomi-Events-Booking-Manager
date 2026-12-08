@@ -252,14 +252,83 @@ what you found. Your instructor will read this.
 ## Build 5
 
 ### Prompt 1: move to SQLite and reproduce the problem (docs/build-5.md)
-- **What I asked:**
-- **What came back:**
-- **What was wrong (or "nothing"):**
+- **What I asked:** `src/db/schema.sql` + `src/db/connection.js` on
+  `node:sqlite` (users/events/ticket_tiers/bookings with PK/FK/UNIQUE/CHECK
+  incl. `CHECK (sold >= 0 AND sold <= capacity)`); `src/repositories/sqlite.js`
+  with the same async methods as `memory.js` (services unchanged, every
+  query parameterised); `scripts/seed.js` + `seed` script (server data
+  survives restart via `DATABASE_PATH`); `scripts/oversell-demo.js` + 
+  `oversell` script firing 50 simultaneous bookings at a 1-seat tier with
+  `Promise.all`, printing successes + seats sold. Explicitly: reproduce
+  first, do NOT fix yet — this stage is committed separately (`7049b87`) so
+  the red state is in git history.
+- **What came back:** schema with FK enforcement (bare `INSERT OR IGNORE`
+  user rows for pre-login `x-user-id` actors, so organizer/attendee FKs
+  resolve before Build 7 signup exists), integer-type CHECKs (SQLite is
+  dynamically typed — `typeof(price_cents)='integer'` rejects 10.5/'500'),
+  indexes on the hot FK columns; connection with per-connection
+  `PRAGMA foreign_keys=ON`, WAL + busy_timeout for files; SQLite repository
+  (prepared-once statements, snake↔camel mappers, NULL optionals omitted to
+  match memory shapes, newest-first by rowid); server default swapped to the
+  SQLite file in ONE line (`server.js`), tests/demos injecting hermetic
+  repos; idempotent seed (3 published shows via the real eventService).
+  **Reproduction result (before fix): 50 succeeded, 0 SOLD_OUT,
+  `tier.sold = 1` of capacity 1, but 50 booking ROWS in the database.**
+- **What was wrong (or "nothing"):** The race is a lost update, and the
+  schema CHECK does NOT catch it: every racer read sold=0 (all suspended at
+  their first `await` before any write), passed the seats check, then wrote
+  `sold = 0 + 1 = 1` — the column looks perfect while 50 rows exist. The
+  demo therefore counts booking ROWS from the file (cold re-read), not the
+  `sold` column — counting only `sold` would have declared the bug fixed.
+  Two more traps handled: SQLite ignores FKs unless `PRAGMA foreign_keys=ON`
+  runs on *every* connection (set in `openDatabase`, tested via ghost-event
+  FK rejection); and pre-Build-7 `x-user-id` actors have no users rows, so
+  the repo ensures a bare user per actor id (`INSERT OR IGNORE`) — exactly
+  the rows later signup (Build 7) will fill in. `test/oversell.test.js` was
+  written at this stage and verified FAILING (actual 50 winners, expected 1,
+  both repositories) before being held for the fix commit.
 
 ### Prompt 2: fix it (docs/build-5.md)
-- **What I asked:**
-- **What came back:**
-- **What was wrong (or "nothing"):**
+- **What I asked:** fix the oversell IN THE DATABASE: reserve seats with one
+  atomic `UPDATE ... SET sold = sold + ? WHERE id = ? AND sold + ? <=
+  capacity`, judged by changed-row count (0 = lose = SOLD_OUT), no lock
+  variable, no second check; mirror `reserveSeats`/`releaseSeats` in the
+  memory repository; add `test/oversell.test.js` (50 racers → 1 success,
+  49 SOLD_OUT; must fail if the fix is removed); re-run the demo for the
+  before/after numbers.
+- **What came back:** `reserveSeats`/`releaseSeats` in both repositories
+  (SQLite: single atomic UPDATEs, `.changes === 1` verdict; memory:
+  check+set in one await-free synchronous block — same contract, honest
+  mechanism); `bookingService.book` now decides seats ONLY via
+  `reserveSeats` (the earlier tier read supplies event/price facts, never
+  availability; on loss it re-reads solely to report the true remainder in
+  the SOLD_OUT message) with `releaseSeats` give-back if the booking insert
+  then fails; `cancel` releases via `releaseSeats`. **After-fix demo (same
+  command, same script): 1 succeeded, 49 SOLD_OUT, 0 other errors,
+  sold = 1, booking ROWS = 1 → SAFE.** `test/oversell.test.js` green on
+  both repositories (103 tests total); seed persistence verified across a
+  real server restart (3 seeded events served after relaunch).
+- **Why a lock variable or a second check does not work:** Checking twice
+  reads the same stale number twice — every racer can read "1 left" before
+  any of them writes, and a second read usually happens before the first
+  write lands too; double-checking only shrinks the race window, never
+  closes it. A lock variable lives inside ONE Node process: a second
+  server process (or a script) writing the same database never sees it,
+  and a forgotten unlock after an error would block every later booking
+  forever. The atomic UPDATE has neither flaw — the check and the take are
+  a single statement the database executes indivisibly, whoever connects.
+- **What was wrong (or "nothing"):** (1) The insert-failure path needed
+  rework under the new mechanism: seats are reserved BEFORE the booking
+  row exists, so a failed insert must `releaseSeats` or the seat leaks —
+  handled in the catch (and counted in the demo's other-errors = 0).
+  (2) `cancel`'s old manual `sold -= quantity` + `updateTier` had the same
+  lost-update shape (two concurrent cancels could both read sold=2 and
+  both write sold=1, releasing once while cancelling twice) — replaced by
+  atomic `releaseSeats`; the exactly-once status guarantee (Build 8's
+  compare-and-set) still belongs to Build 8, noted here so it isn't
+  mistaken for done. (3) Verified the regression test's teeth empirically:
+  it failed on BOTH repositories pre-fix (50 winners) and passes post-fix —
+  S08's second criterion demonstrated, not asserted.
 
 ## Build 6
 

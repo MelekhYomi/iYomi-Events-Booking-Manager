@@ -7,12 +7,13 @@
 // This file's job: book / pay / cancel rules behind the API (S06, S07).
 // It receives { repository, paymentGateway } as arguments (never imports
 // them), reuses the domain capacity + state-machine rules, and translates
-// gateway outcomes into bookings. KNOWN BUILD 4 LIMIT (fixed in Build 5):
-// book() reads the tier, checks seats, then saves sold+quantity across
-// awaited repository calls — two simultaneous requests can both pass the
-// check and oversell the last seat. Build 5's atomic reserveSeats closes
-// that window in the DATABASE; the rules here stay the same. (The gap is
-// documented, not hidden — see docs/ai-log.md.)
+// gateway outcomes into bookings. THE OVERSELL FIX (Build 5): book() does
+// NOT read-check-write sold across awaits (Build 4 did, and 50 racers all
+// "won" 1 seat — reproduced by scripts/oversell-demo.js before the fix).
+// Instead the repository's reserveSeats decides atomically (one UPDATE in
+// SQLite; one uninterruptible block in memory) and its boolean is the whole
+// seat decision — no lock variable, no double-check (see docs/ai-log.md
+// for why those cannot work). Rules unchanged; mechanism now race-proof.
 // The public booking view deliberately hides id/userId/chargeId: clients
 // address bookings by REFERENCE, and internal ids are not API surface.
 // =============================================================================
@@ -28,8 +29,9 @@ import { DomainError } from '../domain/errors.js';
 // (newReference is the Build 1 name; referenceCode is its alias export.)
 import { newId, newReference } from '../domain/ids.js';
 
-// Shared field rules (validation.js): quantity 1..10, required text, SOLD_OUT guard.
-import { assertSeatsAvailable, requireQuantity, requireText } from '../domain/validation.js';
+// Shared field rules (validation.js): quantity 1..10, required text, and
+// soldOutError (the SOLD_OUT factory used when the atomic reservation loses).
+import { requireQuantity, requireText, soldOutError } from '../domain/validation.js';
 
 // requireActor — the shared identity guard (defined in eventService, reused here: one rule).
 import { requireActor } from './eventService.js';
@@ -87,9 +89,12 @@ export function createBookingService({ repository, paymentGateway, now = () => n
       if (!event || event.status !== 'published') { // Draft/unpublished (or dangling) events take no bookings...
         throw new DomainError('INVALID_STATE', 'This event is not open for booking'); // ...409 INVALID_STATE (the tier exists; the EVENT is not open).
       } // End of open-for-booking guard.
-      assertSeatsAvailable(tier, quantity); // Capacity rule (SOLD_OUT): fewer seats than asked -> refuse, nothing changed. (Build 5 makes this atomic — see header.)
-      tier.sold += quantity; // Take the seats (Build 4 mechanism: read-check-write; the window Build 5 closes).
-      await repository.updateTier(tier); // Persist sold BEFORE inserting the booking, so a crash mid-flow leaves seats taken-but-unbooked rather than bookings-without-seats... (insert failure below hands them back).
+      // THE OVERSELL FIX: ONE atomic reservation decides — no read-check-write.
+      // (The `tier` read above is only for event/price facts; it is never used
+      // to decide availability, because that decision must be atomic.)
+      if (!(await repository.reserveSeats(tierId, quantity))) { // Reserve iff the seats fit RIGHT NOW, atomically (0 rows changed = sold out).
+        throw soldOutError((await repository.findTier(tierId)) ?? tier); // Lost the race: re-read ONLY to report the true remaining count in the message.
+      } // End of reservation branch — past it, WE hold the seats (no other request can take them).
       const booking = { // The pending booking record...
         id: newId(), // ...internal id (never exposed — see toPublicBooking)...
         reference: await uniqueReference(), // ...the human code (provably unused)...
@@ -103,9 +108,8 @@ export function createBookingService({ repository, paymentGateway, now = () => n
       }; // End of the booking record.
       try { // Persist the booking...
         return toPublicBooking(await repository.insertBooking(booking)); // ...and return its public view (201 at the route).
-      } catch (error) { // Insert failed AFTER seats were taken...
-        tier.sold -= quantity; // ...hand the seats straight back (no silent seat leak)...
-        await repository.updateTier(tier); // ...persist the give-back...
+      } catch (error) { // Insert failed AFTER seats were reserved...
+        await repository.releaseSeats(tierId, quantity); // ...hand them straight back atomically (no silent seat leak)...
         throw error; // ...and surface the original failure.
       } // End of insert guard.
     }, // End of book.
@@ -153,8 +157,7 @@ export function createBookingService({ repository, paymentGateway, now = () => n
       } // End of paid-policy guard.
       const tier = await repository.findTier(booking.tierId); // The tier whose seats must come back...
       if (!tier) throw new DomainError('NOT_FOUND', 'Ticket tier not found'); // ...(missing tier = corrupted references; refuse loudly, change nothing).
-      tier.sold = Math.max(0, tier.sold - booking.quantity); // Release exactly this booking's seats, floored at 0 (never negative, even if data was hand-edited).
-      await repository.updateTier(tier); // Persist the release BEFORE flipping status (a crash between leaves seats free with a still-pending booking — recoverable; the reverse would strand paid-for seats).
+      await repository.releaseSeats(booking.tierId, booking.quantity); // Atomic give-back (repo guards sold>=quantity, so the counter can never go negative). Runs BEFORE the status flip below (a crash between leaves seats free with a still-pending booking — recoverable; the reverse would strand paid-for seats).
       const cancelled = { ...booking, status: 'cancelled' }; // The cancelled record (status flip only — no money field exists yet: nothing was paid).
       return toPublicBooking(await repository.updateBooking(cancelled)); // Persist + public view.
     }, // End of cancel.
