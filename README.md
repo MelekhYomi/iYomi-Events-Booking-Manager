@@ -88,5 +88,6 @@ Full criteria per Build: [docs/build-1.md](docs/build-1.md) …
 - Work on `build-N`, merge to `main`. Never push straight to `main` once a remote exists.
 - Never commit secrets, passwords, `.env` files, or local database files (`data/` is git-ignored).
 - Money is whole cents/kobo, never decimals.
+- **Every meaningful line of code carries a comment** — what the line does, what it represents, and why it is written that way. Blank lines and lone closing braces are the only exceptions. This applies to every file in every Build, and is stated in the header of `src/domain/errors.js`.
 - Every significant AI prompt gets an entry in [docs/ai-log.md](docs/ai-log.md):
   what was asked, what came back, and what was wrong.

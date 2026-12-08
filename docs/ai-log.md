@@ -56,6 +56,25 @@ what you found. Your instructor will read this.
   exact reference format (8 chars, no 0/O or 1/I, no grouping hyphen, so
   the code can be typed into the later API exactly as printed).
 
+### Prompt 2: line-by-line commenting standard (applies to every Build)
+- **What I asked:** Ensure that, as we build, we add comments to each line of
+  the code — what the line is doing, what it will do, or what it represents —
+  because line-level commenting is part of the assessment and must never be
+  missed in any Build.
+- **What came back:** Every Build 1 file (`src/domain/*.js`,
+  `scripts/demo.js`, `scripts/benchmark-lookup.js`, `test/*.test.js`)
+  rewritten with a comment on every meaningful line: what the line does,
+  what it represents, and why it is written that way. No executable logic
+  changed — this was a comments-only pass, verified by re-running
+  `npm test` (18/18), `npm run demo`, and `npm run benchmark` unchanged.
+  The standard is recorded in the header of `src/domain/errors.js` and
+  applies from the first line of every file in Builds 2–9.
+- **What was wrong (or "nothing"):** "Every line" cannot literally include
+  blank lines and lone closing braces — commenting those would bury the code
+  and hurt readability, the opposite of the assessment's intent. The agreed
+  standard, stated in each file header: every *meaningful* line commented;
+  blank lines and lone `}`/`});` closers are the only uncommented lines.
+
 ## Build 2
 
 ### Prompt 1: Build 2 prompt (docs/build-2.md)
