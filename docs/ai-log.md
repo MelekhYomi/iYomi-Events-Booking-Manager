@@ -542,7 +542,72 @@ what you found. Your instructor will read this.
 
 ## Build 9
 
-### Prompt 1: Build 9 prompt (docs/build-9.md)
-- **What I asked:**
-- **What came back:**
-- **What was wrong (or "nothing"):**
+### Prompt 1: Build 9 prompt (docs/build-9.md) + browser door E2E
+- **What I asked:** Build 9 in plain JavaScript (no packages):
+  `src/lib/ticketToken.js` HMAC-SHA256 sign/verify (constant-time, payload
+  only booking reference + issued-at, separate `TICKET_SECRET` with no
+  production default); QR encoding in `public/js/qr.js` treated strictly
+  as a black box, rendered for every paid booking on My Tickets;
+  `checkinService` + `POST /api/checkin` + `public/checkin.html` (paste or
+  camera) for staff only — forged codes INVALID, cancelled/refunded
+  rejected, duplicates rejected naming first use, simultaneous scans
+  admitting exactly one via a single atomic transition; security headers
+  (CSP with no inline scripts) + per-IP rate limiting on login/check-in;
+  `.github/workflows/ci.yml` (Node 22, `npm test` on push/PR);
+  `docs/security-checklist.md` + `.env.example`; tests for forged,
+  duplicate, cancelled-code, wrong-role and simultaneous scans. Standing
+  rules carried over (line comments, renderable showcase). NOTE: the
+  browser tooling was briefly unavailable mid-build (server restart);
+  door verification completed via the demo script + tests first, then a
+  full browser E2E once it returned.
+- **What came back:** all of it — ticket tokens (alg pinned, 5-min future-
+  skew guard, verify=null on any fault); `checked_in_at` schema column +
+  generalized migration loop (users.password_hash, bookings.checked_in_at)
+  so the seeded DB upgrades in place; CAS check-in claim
+  (`transitionBooking paid→checked_in`) making simultaneous scans safe by
+  construction; distinct refusal codes (INVALID_TICKET 401, WRONG_EVENT /
+  ALREADY_CHECKED_IN / INVALID_STATE 409, RATE_LIMITED 429); vendored
+  Kazuhiko Arase qrcode-generator ESM build (MIT, header attributions
+  intact, ~52KB, called only via its documented API; SVG mounted via
+  DOMParser — still zero innerHTML); My Tickets QR slots with reference-
+  text fallback; staff check-in page (event picker, paste always works,
+  BarcodeDetector camera where supported with graceful unsupported copy,
+  admission/duplicate verdicts with first-scan time); headers on EVERY
+  response path (set once at dispatch); sliding-window limiters
+  (login 10/min, checkin 120/min, socket-IP keyed — XFF deliberately
+  untrusted); CI workflow; env example; security checklist mapping every
+  protection to its file. **Browser-verified:** Ada's paid ticket renders
+  a real scannable QR (163px SVG); staff signup lands on Door Check-in;
+  pasting that ticket's token admits 2 tickets with timestamp; immediate
+  re-scan refused naming the first admission time. Suite: 141 tests.
+- **What was wrong (or "nothing"):** Reviewed-and-fixed before commit:
+  (1) My first QR download URL 404'd (`javascript/` vs the repo's actual
+  `js/dist/qrcode.mjs` layout — resolved via the GitHub contents API;
+  vendored file head/tail verified, encoder smoke-tested in Node:
+  version-1 module count + SVG output before any page depended on it).
+  (2) The ticket payload design was pressure-tested for the door's
+  failure modes BEFORE coding the service: event mismatch needs the
+  door's eventId compared against the booking (payload intentionally
+  carries no event — the booking row is the truth), and duplicates must
+  name the FIRST scan time (kept in the CAS patch `checkedInAt`).
+  (3) Rate-limit refusal must not extend its own lockout (refused
+  attempts aren't recorded — only successes consume budget), and
+  X-Forwarded-For is ignored (spoofable without a trusted proxy).
+  (4) CSP was audited against the real frontend (zero inline script/style
+  anywhere; QR SVG is DOMParser-mounted, not loaded as img/script) so
+  `script-src 'self'` breaks nothing — header test asserts no
+  'unsafe-inline' on API *and* static responses. (5) Two secrets, two
+  fallbacks, two boot warnings — a missing TICKET_SECRET must never
+  silently share the login key. Known honest limits (documented in the
+  checklist): in-memory limiter per process, no TLS termination in-app,
+  mock payments by design. The “AI got this wrong” demo story remains
+  the Build 7 SUCCESS_TOKEN bug (`docs/debugging-exercise.md`).
+- **Rules I was unsure about:** whether check-in should demand an expiry
+  on ticket tokens (decided no exp claim: revocation lives in booking
+  status, and a door token that expires mid-event punishes the guest for
+  our clock; iat future-skew guard kept); whether INVALID_TICKET should
+  be 400 or 401 (chose 401 — semantically an authentication failure of
+  the credential presented, consistent with token guards); whether the
+  camera path is worth it (BarcodeDetector where available, graceful
+  paste fallback everywhere — door staff in class have phones/browsers
+  of mixed support, so paste is the guaranteed path and camera the bonus).

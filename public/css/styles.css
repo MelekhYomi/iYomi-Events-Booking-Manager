@@ -503,3 +503,19 @@ body {
 
 /* Refunded badge: plum (closed-with-money-back reads differently from grey cancelled). */
 .badge-refunded { background: var(--ink-soft); color: #ffffff; } /* Plum refunded state. */
+
+/* --- Build 9: QR tickets + door check-in --------------------------------------------------- */
+/* QR slot on paid tickets: centred code on a quiet paper panel. */
+.qr-slot { margin-top: 14px; background: var(--paper); border: 1px dashed var(--line); border-radius: 12px; padding: 16px; display: grid; place-items: center; gap: 8px; } /* Dashed ticket-stub panel. */
+.qr-slot svg { width: 168px; height: 168px; } /* Crisp scannable size (SVG scales cleanly). */
+.qr-caption { color: var(--muted); font-size: 0.88rem; font-weight: 600; margin: 0; text-align: center; } /* "Scan at the door" caption/fallback. */
+
+/* Textarea control (check-in code field) matching other inputs. */
+.field textarea { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #ffffff; color: var(--ink); width: 100%; resize: vertical; } /* Code paste area. */
+.field textarea:focus { border-color: var(--coral); outline: none; } /* Coral keyline on focus. */
+
+/* Success verdict surface (admission confirmation) — green sibling of error-box. */
+.success-box { background: #e6f4ea; border: 1px solid #a8d5b5; color: #14532d; border-radius: 12px; padding: 12px 14px; font-weight: 600; margin: 12px 0; } /* Admission green. */
+
+/* Camera preview (check-in scanning). */
+.ci-video { width: 100%; border-radius: var(--radius); border: 1px solid var(--line); background: #000000; } /* Live preview frame. */

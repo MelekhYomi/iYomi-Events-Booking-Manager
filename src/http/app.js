@@ -35,6 +35,9 @@ import { DomainError } from '../domain/errors.js';
 // Router — the method+path matcher (router.js) this shell dispatches through.
 import { Router } from './router.js';
 
+// applySecurityHeaders — CSP/nosniff/referrer hardening on every response (Build 9).
+import { applySecurityHeaders } from './securityHeaders.js';
+
 // DEFAULT_PUBLIC_DIRECTORY: <project root>/public/, derived from THIS file's
 // location (src/http/app.js -> ../../public) so the server works from any cwd.
 const DEFAULT_PUBLIC_DIRECTORY = fileURLToPath(new URL('../../public/', import.meta.url));
@@ -69,7 +72,11 @@ const STATUS_BY_CODE = {
   PAYMENT_DECLINED: 402, // Mock gateway declined the card; booking stays pending (Build 4).
   FORBIDDEN: 403, // Authenticated, but not yours/wrong role: not your event, or role gate failed (Builds 4/7).
   EMAIL_TAKEN: 409, // Signup with an already-registered email (Build 7).
+  INVALID_TICKET: 401, // QR token signature/shape invalid (Build 9 door refusal).
   NOT_FOUND: 404, // No such event/tier/booking/route/file.
+  WRONG_EVENT: 409, // Ticket presented at another event's door (Build 9).
+  ALREADY_CHECKED_IN: 409, // Ticket already admitted — duplicate scan (Build 9).
+  RATE_LIMITED: 429, // Too many login/checkin attempts from this IP (Build 9).
   INVALID_TRANSITION: 409, // Booking state machine refused the move (Build 3's new code).
   SOLD_OUT: 409, // Capacity rule refused the booking (Build 1 code, wired now for Build 4).
   INVALID_STATE: 409, // Request clashes with current state (e.g. publish without tiers).
@@ -201,6 +208,7 @@ export function createAppServer({ router = new Router(), publicDirectory = DEFAU
     router.get('/health', () => ({ status: 200, body: { status: 'ok' } })); // ...register the standard one: 200 {"status":"ok"} (what uptime checks poll).
   } // End of health registration.
   return createServer(async (request, response) => { // Async handler: routing, body reading, file serving may all await I/O.
+    applySecurityHeaders(response); // Build 9 hardening first: CSP/nosniff/referrer on EVERY response path below (setHeader merges into later writeHead calls).
     const headOnly = request.method === 'HEAD'; // HEAD discipline remembered for every send below (headers yes, body bytes no).
     try { // One guard for the whole request: ANY failure becomes the standard JSON error (or a destroyed socket if headers went out).
       let url; // Parsed request URL (pathname + query) — declared outside the inner try for the catch's sake.

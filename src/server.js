@@ -21,8 +21,8 @@ import { createAppServer } from './http/app.js';
 // Router — the route table (router.js) this server dispatches through.
 import { Router } from './http/router.js';
 
-// PORT + DATABASE_PATH + AUTH_SECRET — validated environment config (config.js).
-import { AUTH_SECRET, DATABASE_PATH, PORT } from './config.js';
+// PORT + DATABASE_PATH + AUTH_SECRET + TICKET_SECRET — validated environment config (config.js).
+import { AUTH_SECRET, DATABASE_PATH, PORT, TICKET_SECRET } from './config.js';
 
 // randomBytes — per-boot fallback signing secret when AUTH_SECRET is unset (dev only).
 import { randomBytes } from 'node:crypto';
@@ -55,6 +55,9 @@ import { createWaitlistService } from './services/waitlistService.js';
 // createMaintenanceJob — expiry sweeps (offer lapse + pending-hold expiry), started by startServer.
 import { createMaintenanceJob } from './jobs/maintenance.js';
 
+// createCheckinService — door admissions over signed QR tokens (Build 9).
+import { createCheckinService } from './services/checkinService.js';
+
 // createVibeGateServer(options): THE composition root — build a configured,
 // not-yet-listening server. Defaults wire the full Build 4 stack (memory
 // repository + mock gateway + both services + API routes + HTTP shell);
@@ -63,6 +66,7 @@ export function createVibeGateServer({
   repository = createSqliteRepository({ path: DATABASE_PATH }), // Default data store: the persistent SQLite file (tests inject ':memory:' or memory repos).
   paymentGateway = createMockPaymentGateway(), // Default payments: the mock provider (tok_success/tok_declined).
   authSecret = AUTH_SECRET ?? randomBytes(32).toString('hex'), // Token signing secret: env in real deployments; random per-boot fallback for class demos (logins reset on restart — warned in startServer).
+  ticketSecret = TICKET_SECRET ?? randomBytes(32).toString('hex'), // QR signing secret (SEPARATE from authSecret by design; same env-or-random fallback + warning).
   clock = systemClock, // Time source for refunds/offers/expiry (tests inject createClock()).
   router = new Router(), // Default route table (routes registered below).
   publicDirectory, // Static root override for tests; undefined -> app.js default (public/).
@@ -70,9 +74,10 @@ export function createVibeGateServer({
   const eventService = createEventService({ repository }); // Event rules over the injected repository.
   const seatService = createSeatService({ repository, clock }); // Seat movements (release + FIFO offers + offer expiry).
   const waitlistService = createWaitlistService({ repository, clock, seatService }); // Queue membership + offer acceptance (uses seatService sweeps).
-  const bookingService = createBookingService({ repository, paymentGateway, clock, seatService }); // Booking rules over repository + gateway + seats.
+  const bookingService = createBookingService({ repository, paymentGateway, clock, seatService, ticketSecret }); // Booking rules over repository + gateway + seats (+ QR minting secret).
   const authService = createAuthService({ repository, authSecret }); // Account rules over the same repository + signing secret.
-  registerApiRoutes(router, { eventService, bookingService, authService, authSecret, waitlistService }); // Attach all endpoints + guards to the router (returns it; wiring side-effect is the point).
+  const checkinService = createCheckinService({ repository, ticketSecret, clock }); // Door admissions verified with the QR secret (never the login secret).
+  registerApiRoutes(router, { eventService, bookingService, authService, authSecret, waitlistService, checkinService }); // Attach all endpoints + guards to the router (returns it; wiring side-effect is the point).
   const maintenanceJob = createMaintenanceJob({ bookingService, seatService, clock }); // Expiry sweeper (started by startServer; exposed for tests via server.maintenanceJob).
   const server = createAppServer({ router, publicDirectory }); // The HTTP shell (adds /health if absent) — server, not yet listening.
   server.maintenanceJob = maintenanceJob; // Expose the job (startServer starts it; tests drive runOnce() with a fake clock).
@@ -90,6 +95,7 @@ export function startServer(port = PORT) {
     console.log(`🎟️  VibeGate listening on http://localhost:${port}`); // ...tell the developer exactly where to point the browser...
     console.log(`   Health check: http://localhost:${port}/health`); // ...and the one URL that proves the server is alive.
     if (!AUTH_SECRET) console.log('   AUTH_SECRET is not set: logins end when the server restarts (set one for real deployments).'); // Honest dev-mode warning (per-boot random secret).
+    if (!TICKET_SECRET) console.log('   TICKET_SECRET is not set: QR tickets invalidate on restart (set one for real deployments).'); // Same honesty for door tokens.
   }); // End of listen.
   const shutDown = () => server.close(() => process.exit(0)); // Close gracefully (finish in-flight responses), then exit 0.
   process.once('SIGINT', shutDown); // Ctrl-C (dev terminals) — once only: a second Ctrl-C during shutdown still force-quits.

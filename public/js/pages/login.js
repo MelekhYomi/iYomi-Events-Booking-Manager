@@ -21,7 +21,9 @@ import { initSessionNav } from '../ui.js';
 
 // homeFor(user): role-based landing page after authentication.
 function homeFor(user) {
-  return user.role === 'organizer' ? '/organizer.html' : '/tickets.html'; // Organizers land on their dashboard; attendees/staff on tickets (staff check-in is Build 9).
+  if (user.role === 'organizer') return '/organizer.html'; // Organizers land on their dashboard...
+  if (user.role === 'staff') return '/checkin.html'; // ...staff straight to the door (Build 9)...
+  return '/tickets.html'; // ...attendees to their tickets.
 } // End of homeFor().
 
 // --- DOM handles (login.html skeleton) -----------------------------------------

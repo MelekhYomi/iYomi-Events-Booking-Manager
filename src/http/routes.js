@@ -16,6 +16,12 @@
 // createGuards — token verification + role gates (guards.js).
 import { createGuards } from './guards.js';
 
+// DomainError — route-level refusals (RATE_LIMITED) carry codes for the shell map.
+import { DomainError } from '../domain/errors.js';
+
+// createRateLimiter/clientKey — per-IP attempt throttling for login + check-in (Build 9).
+import { clientKey, createRateLimiter } from '../lib/rateLimit.js';
+
 // toNumber(value): query strings are text — convert numeric fields.
 // ''/absent -> undefined (no filter); anything else -> Number(value),
 // INCLUDING NaN/fractions, which the domain then rejects as VALIDATION
@@ -40,17 +46,24 @@ function searchCriteria(query) {
 
 // registerApiRoutes(router, {eventService, bookingService, authService, authSecret, now}):
 // attach every endpoint + its guard to the router. Returns the router.
-export function registerApiRoutes(router, { eventService, bookingService, authService, authSecret, waitlistService, now }) {
+export function registerApiRoutes(router, { eventService, bookingService, authService, authSecret, waitlistService, checkinService, now }) {
   const { optionalUser, requireUser, requireRole } = createGuards({ authSecret, now }); // Guard trio bound to this server's secret/clock (now may be undefined -> guards default Date.now).
+  const loginLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 }); // Credential-stuffing brake: 10 login attempts/min/IP.
+  const checkinLimiter = createRateLimiter({ limit: 120, windowMs: 60_000 }); // Door throughput brake: generous (real scans are sparse), still bounds QR guessing.
+  // enforceLimit(limiter, request, label): throw RATE_LIMITED (429) when the caller's bucket is full.
+  function enforceLimit(limiter, request, label) {
+    const verdict = limiter.check(clientKey(request, label)); // Record/check this attempt (label namespaces the bucket).
+    if (!verdict.allowed) throw new DomainError('RATE_LIMITED', `Too many attempts — wait ${verdict.retryAfterSeconds}s and try again`); // 429 via the shell map; retry hint from the limiter.
+  } // End of enforceLimit().
 
   // --- Accounts (S01): anyone may attempt signup/login; me needs a token ------
   router.post('/api/auth/signup', async ({ body }) => ({ // SIGN UP: create account + token.
     status: 201, // Created -> 201.
     body: await authService.signup(body), // {token, user} — validation/hashing/duplicates in the service.
   })); // End of POST /api/auth/signup.
-  router.post('/api/auth/login', async ({ body }) => ({ // LOG IN: verify + token.
+  router.post('/api/auth/login', async ({ request, body }) => ({ // LOG IN: verify + token (rate-limited per IP).
     status: 200, // Authenticated (nothing created) -> 200.
-    body: await authService.login(body), // Uniform INVALID_CREDENTIALS on any failure (service).
+    body: await (async () => { enforceLimit(loginLimiter, request, 'login'); return authService.login(body); })(), // Throttle FIRST (429 before any credential work), then the uniform-failure login.
   })); // End of POST /api/auth/login.
   router.get('/api/auth/me', async ({ request }) => ({ // WHO AM I: token -> public profile.
     status: 200, // Read -> 200.
@@ -104,6 +117,10 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     status: 200, // State change (declined -> 402 via shell map).
     body: await bookingService.pay(requireRole(request, 'attendee'), params.reference, body), // Machine + gateway in service.
   })); // End of POST pay.
+  router.get('/api/bookings/:reference/ticket-token', async ({ request, params }) => ({ // TICKET TOKEN (attendee-owner): signed QR payload for paid bookings.
+    status: 200, // Read (minting is idempotent — tokens differ only by iat).
+    body: await bookingService.ticketTokenFor(requireRole(request, 'attendee'), params.reference), // Owner-only (404 privacy in service).
+  })); // End of GET ticket-token.
   router.post('/api/bookings/:reference/cancel', async ({ request, params }) => ({ // CANCEL booking (attendee-owner): pending free, paid refunded by policy (Build 8).
     status: 200, // State change (response carries refundCents/refundPercent from Build 8).
     body: await bookingService.cancel(requireRole(request, 'attendee'), params.reference), // CAS exactly-once + refund in service.
@@ -130,6 +147,12 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     status: 200, // State change (entry returned).
     body: await waitlistService.decline(requireRole(request, 'attendee'), params.id), // Offered seats release + pass onward in service.
   })); // End of POST decline.
+
+  // --- Door check-in (S14/S15): staff only, rate-limited, signature-verified ----------------
+  router.post('/api/checkin', async ({ request, body }) => ({ // CHECK IN a scanned ticket at its event's door.
+    status: 200, // Admission recorded (state change on the booking).
+    body: await (async () => { enforceLimit(checkinLimiter, request, 'checkin'); return checkinService.checkIn(requireRole(request, 'staff'), body); })(), // Throttle, then staff gate, then signature+state machine in the service.
+  })); // End of POST /api/checkin.
 
   return router; // Hand the wired router back (server.js passes it to the shell).
 } // End of registerApiRoutes().

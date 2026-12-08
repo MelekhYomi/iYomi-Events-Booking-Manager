@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- VibeGate · public/checkin.html · Build 9 — staff door check-in (S14/S15). -->
+<!-- COMMENTING STANDARD: every meaningful line/section is commented (see src/domain/errors.js). -->
+<html lang="en">
+  <!-- Head: charset/viewport/title + shared stylesheet (CSP: external files only). -->
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Door Check-in | VibeGate</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <!-- Body: header frame + check-in main. -->
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">VibeGate</a>
+      <div class="header-right">
+        <span class="header-tag">Build 9 · Door</span>
+        <span id="sessionNav" class="session-nav"></span>
+      </div>
+    </header>
+    <!-- Check-in main: narrow centred column (form + camera + result). -->
+    <main class="auth-main">
+      <h1>Door Check-in</h1>
+      <!-- Status line: event loading / scanner notes (role=status announces). -->
+      <p id="ciStatus" class="status-line" role="status">Loading events…</p>
+      <!-- Check-in form: pick the door's event, paste/scan a code, admit. -->
+      <form id="checkinForm" class="auth-form" novalidate>
+        <!-- Event select: filled by JS (published events); tickets for other events are refused. -->
+        <div class="field">
+          <label for="ciEventSelect">Event at this door</label>
+          <select id="ciEventSelect" name="eventId" required></select>
+        </div>
+        <!-- Code field: paste the QR contents, or fill via camera scan below. -->
+        <div class="field">
+          <label for="ciToken">Ticket code</label>
+          <textarea id="ciToken" name="token" rows="3" placeholder="Paste or scan the guest's QR code…" autocomplete="off"></textarea>
+        </div>
+        <!-- Camera mount: the live video preview appears here while scanning (JS). -->
+        <div id="cameraBox"></div>
+        <!-- Actions: camera toggle (ghost) + admit (primary). -->
+        <div class="cancel-actions">
+          <button id="scanBtn" type="button" class="btn btn-ghost">Use camera</button>
+          <button id="ciSubmit" type="submit" class="btn btn-primary">Check in ticket</button>
+        </div>
+      </form>
+      <!-- Result surface: success/admission or the refusal reason (aria-live announcements). -->
+      <div id="ciResult" aria-live="polite"></div>
+      <!-- Guidance: what refusals mean (signatures and states, not staff errors). -->
+      <p class="panel-note">A valid, paid ticket for this event admits once. Forged codes are refused outright; a second scan of the same ticket tells you when it first entered.</p>
+    </main>
+    <footer class="site-footer">
+      <p>VibeGate Door — staff only (Build 9).</p>
+    </footer>
+    <!-- Check-in behaviour (module: staff guard, events load, paste/camera scan, admit). -->
+    <script type="module" src="/js/pages/checkin.js"></script>
+  </body>
+</html>

@@ -20,6 +20,9 @@ import { getUser } from '../session.js';
 // el/clear/formatters/initSessionNav — DOM + money/date rendering.
 import { clear, el, formatCountdown, formatDate, formatMoney, initSessionNav } from '../ui.js';
 
+// qrcode — the vendored encoder (public/js/qr.js, MIT): black box, only called.
+import qrcode from '../qr.js';
+
 // --- DOM handles (tickets.html skeleton) ---------------------------------------
 const list = document.querySelector('#ticketsList'); // Ticket cards mount.
 const status = document.querySelector('#ticketsStatus'); // Loading/count/outcome announcements.
@@ -48,6 +51,11 @@ function ticketCard(booking) {
     el('p', { class: 'ref-chip', text: `Ref ${booking.reference}` }), // The quoteable code (QR source in Build 9).
     el('p', { class: 'ticket-booked', text: `Booked ${formatDate(booking.createdAt)}` }), // Purchase stamp.
   ]; // End of base contents...
+  if (booking.status === 'paid' || booking.status === 'checked_in') { // Door-worthy tickets carry a scannable QR (Build 9)...
+    const slot = el('div', { class: 'qr-slot', 'aria-label': `QR ticket for reference ${booking.reference}` }); // Mount for the fetched+encoded QR...
+    renderTicketQr(slot, booking.reference); // ...filled async (token fetch + encode; failures degrade to the reference text below).
+    children.push(slot); // ...appended after the facts.
+  } // End of QR branch.
   if (booking.status === 'pending' || booking.status === 'paid') { // Cancellable states get actions...
     const actions = el('div', { class: 'ticket-actions' }); // Action slot (confirm UI replaces its contents)...
     if (booking.status === 'pending') actions.append(el('a', { class: 'btn btn-primary btn-sm', href: `/event.html?id=${encodeURIComponent(booking.eventId)}&pay=${encodeURIComponent(booking.reference)}`, text: 'Pay now' })); // Pending: deep-link into that booking's checkout (Build 8 accept-flow completion).
@@ -163,6 +171,22 @@ async function loadOffers() {
   if (offered.length > 0) startOfferTicker(); // Live countdowns only when offers exist.
 } // End of loadOffers().
 
+// renderTicketQr(slot, reference): fetch the signed token and render its QR (SVG via DOMParser — no innerHTML for generated markup either).
+async function renderTicketQr(slot, reference) {
+  try { // Token fetch + encode (either failing degrades to reference text — the guest can still quote it).
+    const { token } = await api.ticketToken(reference); // Signed {ref,iat} payload (server-minted, owner-only).
+    const qr = qrcode(0, 'M'); // Auto-version, medium error-correction (the vendored black box).
+    qr.addData(token); // The signed string is the QR content (no PII in it by construction).
+    qr.make(); // Compute modules.
+    const svgText = qr.createSvgTag({ cellSize: 3, margin: 8 }); // Library-generated SVG markup...
+    const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml'); // ...parsed into a real SVG element (never innerHTML)...
+    if (doc.documentElement) slot.append(doc.documentElement); // ...and mounted.
+    slot.append(el('p', { class: 'qr-caption', text: 'Scan at the door' })); // Caption under the code.
+  } catch { // Token unavailable (offline, already resolved states raced, encoder failure)...
+    slot.append(el('p', { class: 'qr-caption', text: `QR unavailable — quote ref ${reference} at the door` })); // ...the reference alone still admits via staff lookup help (door copy keeps humans in the loop).
+  } // End of QR attempt.
+} // End of renderTicketQr().
+
 // noticeCard(title, text, href, linkText): role-routing notice panel (organizer/staff).
 function noticeCard(titleText, text, href, linkText) {
   return el('div', { class: 'empty-state' }, [ // Reuses the empty-state surface (dashed card)...
@@ -206,7 +230,7 @@ async function main() {
   if (user.role === 'staff') { // Staff: door check-in arrives in Build 9...
     status.textContent = 'Staff account'; // ...say so honestly...
     clear(list); // ...with a notice card (QR scanning is next build, not a broken page).
-    list.append(noticeCard('Staff check-in arrives in Build 9', 'Door scanning with signed QR codes is the final build. For now, browse events to preview what attendees see.', '/', 'Browse events')); // ...and where to look meanwhile.
+    list.append(noticeCard('Door check-in is ready', 'Staff scan signed QR codes at the door from the check-in page — admitted tickets update instantly.', '/checkin.html', 'Go to door check-in')); // ...straight to the scanner (Build 9).
     return; // Done.
   } // End of staff branch.
   await loadOffers(); // Seat offers first (time-sensitive — deadlines tick)...

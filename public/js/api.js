@@ -148,6 +148,16 @@ export async function declineWaitlistOffer(entryId) {
   return request(`/api/waitlist/${encodeURIComponent(entryId)}/decline`, { method: 'POST' }); // Offered seats pass onward server-side.
 } // End of declineWaitlistOffer().
 
+// ticketToken(reference): GET /api/bookings/:reference/ticket-token (owner) -> {token,...} signed QR payload.
+export async function ticketToken(reference) {
+  return request(`/api/bookings/${encodeURIComponent(reference)}/ticket-token`); // Paid bookings only (server decides 409 otherwise).
+} // End of ticketToken().
+
+// checkIn({token, eventId}): POST /api/checkin (staff) -> admitted booking summary.
+export async function checkIn({ token, eventId } = {}) {
+  return request('/api/checkin', { method: 'POST', body: { token, eventId } }); // Signature/state refusals surface as err.code (INVALID_TICKET etc.).
+} // End of checkIn().
+
 // --- Accounts (S01) -------------------------------------------------------------------
 // signup(input): POST /api/auth/signup -> {token, user}; persists the session.
 export async function signup(input) {

@@ -1,0 +1,22 @@
+# VibeGate CI (Build 9, S16 second half): every push/PR runs the full suite.
+# Node 22 (the project's stated floor in package.json engines). No npm
+# install step: the project deliberately uses zero outside packages, so CI
+# is checkout -> setup-node -> npm test, exactly like a contributor's laptop.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # Fetch the pushed code (this workflow file travels with the repo).
+      - uses: actions/checkout@v4
+      # Install Node 22 for the runner (npm test uses only node: builtins).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The whole proof: domain, API, auth, frontend seam, oversell, Build 8/9 suites.
+      - run: npm test

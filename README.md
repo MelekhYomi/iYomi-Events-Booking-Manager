@@ -26,7 +26,27 @@ The design system lands with the frontend in Build 6
 (`public/css/styles.css`); the terminal demo already speaks in the
 VibeGate voice.
 
-## Status: Builds 1–8 — … refunds, waitlist offers, expiry (Build 9 remains)
+## Status: Builds 1–9 — complete capstone (demo-ready)
+
+### Build 9 — try it (QR tickets + staff door + hardened shell)
+
+```bash
+npm run demo:build9   # door walkthrough: wrong-event/forged/attendee refusals, admit, duplicate, headers
+npm start             # attendee: My Tickets shows a scannable QR on paid tickets · staff: Door Check-in page
+npm test              # 141 tests incl. simultaneous-scan and rate-limit suites; CI runs the same on every push
+```
+
+The finished loop: organizer publishes → attendee books/pays → **signed
+QR** on the ticket (payload is only `{ref, iat}` — no personal data) →
+staff scan at the right door admits **exactly once** (CAS claim; duplicates
+refused naming the first scan time, forged/wrong-event/cancelled refused
+distinctly, attendees 403). Hardening: CSP (no inline scripts) +
+nosniff/referrer on every response, per-IP rate limits on login (10/min)
+and check-in (120/min) → 429, `.env.example` + `docs/security-checklist.md`,
+and **GitHub Actions CI** (`.github/workflows/ci.yml`) running `npm test`
+on every push and pull request. Our demo story for the assessor's
+“the AI got this wrong” moment is the Build 7 checkout bug hunt in
+[`docs/debugging-exercise.md`](docs/debugging-exercise.md).
 
 ### Build 8 — try it (refund quotes, waitlist offers, expiry)
 
@@ -251,7 +271,7 @@ store keeps a `bookingsByReference` Map beside the booking list.
 | 6 | Frontend on mock data (S05–S07) | ✅ done — `npm start` (browse → book → mock pay in browser) |
 | 7 | Login, roles and a connected app (S01, S13, S02–S04) | ✅ done — sign up → publish → book/pay → My Tickets (browser-verified) |
 | 8 | Refunds, waitlist, expiry, real test suite (S09–S12) | ✅ done — `npm run demo:build8`; browser-verified refund + waitlist-offer flow |
-| 9 | QR check-in, CI, security, demo-ready (S14–S16) | ⏳ |
+| 9 | QR check-in, CI, security, demo-ready (S14–S16) | ✅ done — `npm run demo:build9`; browser-verified door flow |
 
 Full criteria per Build: [docs/build-1.md](docs/build-1.md) …
 [docs/build-9.md](docs/build-9.md). Backlog: [docs/user-stories.md](docs/user-stories.md).

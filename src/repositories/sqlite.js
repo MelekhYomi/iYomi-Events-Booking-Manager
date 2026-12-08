@@ -79,6 +79,7 @@ function toBooking(row) {
     createdAt: row.created_at, // ISO creation instant.
     paidAt: row.paid_at, // Payment instant (NULL -> omitted).
     cancelledAt: row.cancelled_at, // Cancellation instant (NULL -> omitted; set from Build 8).
+    checkedInAt: row.checked_in_at, // Door-admission instant (NULL -> omitted; set at staff check-in, Build 9).
   }); // End of mapped booking.
 } // End of toBooking().
 
@@ -124,15 +125,15 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     // `.changes` (rows modified) is the verdict: 1 = we won the seats, 0 = full.
     reserveSeats: db.prepare('UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity'), // Take seats iff room remains — atomically.
     releaseSeats: db.prepare('UPDATE ticket_tiers SET sold = sold - ? WHERE id = ? AND sold >= ?'), // Give seats back iff that many are sold — atomically (never negative).
-    insertBooking: db.prepare('INSERT INTO bookings (id, reference, user_id, event_id, tier_id, quantity, amount_cents, status, charge_id, created_at, paid_at, cancelled_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'), // New booking row (NULLs for unset optionals).
+    insertBooking: db.prepare('INSERT INTO bookings (id, reference, user_id, event_id, tier_id, quantity, amount_cents, status, charge_id, created_at, paid_at, cancelled_at, checked_in_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'), // New booking row (NULLs for unset optionals).
     findBookingByReference: db.prepare('SELECT * FROM bookings WHERE reference = ?'), // The O(1)-equivalent lookup (UNIQUE index on reference).
     listBookingsForUser: db.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY rowid DESC'), // Own bookings, newest first (rowid DESC = reverse insertion; created_at ties at ms resolution would misorder).
-    updateBooking: db.prepare('UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ? WHERE reference = ?'), // Pay/cancel write-back by reference (the fields those flows mutate).
+    updateBooking: db.prepare('UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?, checked_in_at = ? WHERE reference = ?'), // Pay/cancel/check-in write-back by reference (the fields those flows mutate).
     listBookings: db.prepare('SELECT * FROM bookings ORDER BY rowid'), // Every booking (expiry sweeps scan this).
     // COMPARE-AND-SET booking transition: the status predicate rides INSIDE
     // the UPDATE, so SQLite itself serialises racers — exactly one UPDATE
     // can match a given expected status; rivals change 0 rows.
-    transitionBooking: db.prepare('UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ? WHERE reference = ? AND status = ?'),
+    transitionBooking: db.prepare('UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?, checked_in_at = ? WHERE reference = ? AND status = ?'),
     insertWaitlistEntry: db.prepare('INSERT INTO waitlist_entries (id, tier_id, event_id, user_id, quantity, status, created_at, offered_at, offer_expires_at, booking_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     findWaitlistEntry: db.prepare('SELECT * FROM waitlist_entries WHERE id = ?'),
     updateWaitlistEntry: db.prepare('UPDATE waitlist_entries SET status = ?, offered_at = ?, offer_expires_at = ?, booking_reference = ? WHERE id = ?'),
@@ -198,7 +199,7 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     }, // End of releaseSeats.
     async insertBooking(booking) { // Store a new booking (ensuring its user row exists first).
       sql.ensureUser.run(booking.userId); // Bare FK parent for the attendee (same pattern as organizers).
-      sql.insertBooking.run(booking.id, booking.reference, booking.userId, booking.eventId, booking.tierId, booking.quantity, booking.amountCents, booking.status, booking.chargeId ?? null, booking.createdAt, booking.paidAt ?? null, booking.cancelledAt ?? null); // Bind fields (?? null: unset optionals persist as SQL NULL).
+      sql.insertBooking.run(booking.id, booking.reference, booking.userId, booking.eventId, booking.tierId, booking.quantity, booking.amountCents, booking.status, booking.chargeId ?? null, booking.createdAt, booking.paidAt ?? null, booking.cancelledAt ?? null, booking.checkedInAt ?? null); // Bind fields (?? null: unset optionals persist as SQL NULL).
       return findBooking(booking.reference); // Return the stored shape.
     }, // End of insertBooking.
     async findBookingByReference(reference) { // Fetch one booking by reference (undefined on miss).
@@ -208,7 +209,7 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
       return sql.listBookingsForUser.all(userId).map(toBooking); // Bound owner filter (rowid DESC in the statement) -> mapped bookings.
     }, // End of listBookingsForUser.
     async updateBooking(booking) { // Write back pay/cancel mutations by reference.
-      sql.updateBooking.run(booking.status, booking.chargeId ?? null, booking.paidAt ?? null, booking.cancelledAt ?? null, booking.reference); // Bind mutated fields + lookup key (?? null preserves NULL semantics for unset optionals).
+      sql.updateBooking.run(booking.status, booking.chargeId ?? null, booking.paidAt ?? null, booking.cancelledAt ?? null, booking.checkedInAt ?? null, booking.reference); // Bind mutated fields + lookup key (?? null preserves NULL semantics for unset optionals).
       return findBooking(booking.reference); // Return the stored shape.
     }, // End of updateBooking.
     async listBookings() { // Every booking, insertion order (expiry sweeps).
@@ -221,7 +222,7 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
       const current = findBooking(reference); // Current mapped booking (patch base)...
       if (!current || current.status !== expectedStatus) return null; // Missing, or already moved on: change nothing (fast path; the SQL predicate is the real guard under races).
       const merged = { ...current, ...patch }; // Full new row shape (fields absent from patch keep current values).
-      const { changes } = sql.transitionBooking.run(merged.status, merged.chargeId ?? null, merged.paidAt ?? null, merged.cancelledAt ?? null, reference, expectedStatus); // Atomic CAS write...
+      const { changes } = sql.transitionBooking.run(merged.status, merged.chargeId ?? null, merged.paidAt ?? null, merged.cancelledAt ?? null, merged.checkedInAt ?? null, reference, expectedStatus); // Atomic CAS write...
       return changes === 1 ? findBooking(reference) : null; // ...won -> reread; lost the race -> null (exactly-once proven by the row count).
     }, // End of transitionBooking.
     async insertWaitlistEntry(entry) { // Store a new queue entry (ensuring its user row exists first).
