@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- VibeGate · public/event.html · Build 6 event detail + checkout (mock api.js). -->
+<!-- COMMENTING STANDARD: every meaningful line/section is commented (see src/domain/errors.js). -->
+<html lang="en">
+  <!-- Head: charset/viewport/title defaults (event.js sets the real <title> per event) + stylesheet. -->
+  <head>
+    <!-- Charset first: UTF-8 before title/text parsing. -->
+    <meta charset="utf-8" />
+    <!-- Viewport: device-width layout (tiers stack above the booking panel on phones). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Default title (replaced by pages/event.js with "<Event title> | VibeGate" once loaded). -->
+    <title>Event | VibeGate</title>
+    <!-- The VibeGate design system (shared with the home page). -->
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <!-- Body: header (brand) + the JS-rendered event page. -->
+  <body>
+    <!-- Site header: identical to home (brand home link + build pill) for a coherent app frame. -->
+    <header class="site-header">
+      <a class="brand" href="/">VibeGate</a>
+      <span class="header-tag">Build 6 · Mock data preview</span>
+    </header>
+    <!-- Event main: pages/event.js renders hero + tiers + booking panel into #page (loading/error states too). -->
+    <main class="event-main">
+      <div id="page">
+        <!-- Pre-JS placeholder: honest "loading" text (also the no-JS fallback message). -->
+        <p class="status-line" role="status">Loading event…</p>
+      </div>
+    </main>
+    <!-- Footer: build context (same honesty note as home). -->
+    <footer class="site-footer">
+      <p>VibeGate frontend preview — checkout runs on mock data in Build 6; the real API connects in Build 7. No real payment is taken.</p>
+    </footer>
+    <!-- Event page behaviour (module: reads ?id= from the URL, renders tiers + checkout). -->
+    <script type="module" src="/js/pages/event.js"></script>
+  </body>
+</html>
