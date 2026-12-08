@@ -1,113 +1,408 @@
 /* =============================================================================
-   VibeGate · public/css/styles.css · Build 3 (seed of the Build 6 design system)
+   VibeGate · public/css/styles.css · Builds 3+6 — the design system
    -----------------------------------------------------------------------------
    COMMENTING STANDARD: every rule says what it styles and why (see
    src/domain/errors.js). Identity: deep plum ink, coral->amber accent,
-   warm paper, Fraunces display + Inter body (system fallbacks when offline).
-   Build 6 expands this file into the full component stylesheet; the tokens
-   (custom properties) below are the contract later pages build on.
+   warm paper, Fraunces display + Inter body (system fallbacks offline).
+   Token-first: later components reference ONLY these variables for colour
+   and type, so a rebrand is a five-line change, not a find-and-replace.
    ============================================================================= */
 
-/* Design tokens: the whole palette/typography in one obvious place. */
+/* Design tokens: palette, type, shape, elevation — the whole system in one place. */
 :root {
   --ink: #1b1230; /* Deep plum ink: header bar, headings, primary text. */
+  --ink-soft: #3a2d55; /* Softer plum for secondary emphasis (prices, totals). */
   --paper: #fbf7f0; /* Warm off-white page background (never stark white). */
-  --card: #ffffff; /* Raised surfaces (cards, panels) above the paper. */
-  --coral: #ff5a5f; /* Primary accent: actions, highlights, the brand dot. */
-  --amber: #ffb020; /* Secondary accent: gradient partner to coral, sparingly. */
-  --muted: #5c5468; /* Muted plum-grey for secondary text (still AA on paper). */
-  --line: #e4dccd; /* Hairline borders on the warm paper. */
-  --font-display: "Fraunces", Georgia, "Times New Roman", serif; /* Headings: editorial serif, graceful offline fallback. */
-  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* Body: humanist sans stack, system fonts offline. */
+  --card: #ffffff; /* Raised surfaces (cards, panels, filter bar). */
+  --coral: #ff5a5f; /* Primary accent: actions, highlights, badges. */
+  --coral-dark: #d63a41; /* Coral for TEXT on light grounds (AA contrast where coral fails). */
+  --amber: #ffb020; /* Secondary accent: gradient partner, low-seat badge, focus ring. */
+  --muted: #5c5468; /* Muted plum-grey secondary text (AA on paper/card). */
+  --line: #e4dccd; /* Hairline warm borders. */
+  --danger: #b3261e; /* Error/sold-out red (text passes AA on white/pale-red). */
+  --danger-bg: #fdecea; /* Pale red wash behind error boxes. */
+  --danger-line: #f2b8b5; /* Error box border. */
+  --radius: 16px; /* Card/panel corner radius (the friendly editorial language). */
+  --radius-lg: 24px; /* Hero corner radius (the big statement surfaces). */
+  --shadow: 0 2px 10px rgba(27, 18, 48, 0.08); /* Resting elevation: soft plum-tinted shadow. */
+  --shadow-lg: 0 16px 40px rgba(27, 18, 48, 0.16); /* Hover/raised elevation. */
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif; /* Headings: editorial serif + offline fallbacks. */
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* Body: humanist sans stack. */
 } /* End of design tokens. */
 
-/* Reset-ish: predictable sizing everywhere (padding/border inside declared widths). */
+/* Predictable sizing: padding/border inside declared widths everywhere. */
 * { box-sizing: border-box; }
 
-/* Page base: warm paper, plum text, generous leading for reading comfort. */
+/* The hidden attribute must always win (error boxes/panels toggle it). */
+[hidden] { display: none !important; }
+
+/* Page base: warm paper, plum text, generous leading. */
 body {
-  margin: 0; /* Remove the browser's default 8px body margin — layout owns spacing now. */
+  margin: 0; /* Own the spacing (kill the default 8px body margin). */
   font-family: var(--font-body); /* Body stack (Inter when available). */
-  background: var(--paper); /* Warm paper canvas. */
+  background: var(--paper); /* Warm canvas under everything. */
   color: var(--ink); /* Plum ink text. */
-  line-height: 1.6; /* Airy leading: long-form comfort at body sizes. */
+  line-height: 1.6; /* Airy leading for reading comfort. */
 } /* End of body base. */
 
-/* Centred reading column: cap width, breathe on the sides. */
-main {
-  max-width: 760px; /* ~65ch measure: comfortable line lengths for prose. */
-  margin: 0 auto; /* Centre the column horizontally. */
-  padding: 40px 20px 72px; /* Roomy top, generous bottom (room to scroll/stop). */
-} /* End of main column. */
+/* Text selection in brand coral wash (small delight, zero cost). */
+::selection { background: rgba(255, 90, 95, 0.28); }
 
-/* Brand bar: plum ink strip anchoring every page (Build 6 reuses this). */
-.site-header {
-  display: flex; /* Row layout: brand left, tag right. */
-  justify-content: space-between; /* Push the two children to opposite edges. */
-  align-items: center; /* Vertically centre brand + tag on one baseline. */
-  gap: 16px; /* Minimum breathing room when the row wraps narrow. */
-  flex-wrap: wrap; /* Allow stacking on very small screens instead of squashing. */
-  padding: 14px 20px; /* Compact bar height with comfortable side inset. */
-  background: var(--ink); /* Deep plum: the brand's anchor colour. */
-} /* End of header bar. */
-
-/* Wordmark link: white serif, no underline, coral dot drawn via ::after-like accent (colour only here). */
-.brand {
-  font-family: var(--font-display); /* Serif wordmark = the editorial brand voice. */
-  font-size: 1.35rem; /* Slightly oversized: it IS the logo. */
-  font-weight: 700; /* Bold serif reads as a masthead. */
-  letter-spacing: 0.01em; /* Optical tightening for large serif type. */
-  color: #ffffff; /* White on plum (contrast > 12:1). */
-  text-decoration: none; /* A logo-link, not an underlined text link. */
-} /* End of brand link. */
-
-/* Build tag in the header: small, muted-on-plum label of what this page proves. */
-.header-tag {
-  font-size: 0.85rem; /* Secondary information size. */
-  color: #cfc4e8; /* Light plum-grey: legible on ink, clearly subordinate. */
-} /* End of header tag. */
-
-/* Headings: Fraunces serif — the display voice of VibeGate. */
-h1, h2 {
-  font-family: var(--font-display); /* Serif display for all headings. */
-  line-height: 1.2; /* Tight leading suits large display type. */
-} /* End of heading font rule. */
-
-/* H1: the page's single headline. */
-h1 { font-size: 2.2rem; margin: 0 0 16px; } /* Large, with a paragraph's worth of space below. */
-
-/* H2: section heads inside the column. */
-h2 { font-size: 1.4rem; margin: 36px 0 10px; } /* Clear separation from the preceding block. */
-
-/* Inline code: ticket references/paths/JSON — plum-tinted chip for scannability. */
-code {
-  font-family: ui-monospace, "SF Mono", Consolas, monospace; /* System mono stack: no webfont needed for code. */
-  font-size: 0.92em; /* Slightly smaller than surrounding prose (code convention). */
-  background: #efe7f7; /* Pale plum wash behind code. */
-  color: var(--ink); /* Ink text on the wash (contrast-safe). */
-  padding: 0.1em 0.35em; /* Chip breathing room without line-height jump. */
-  border-radius: 6px; /* Soft corners matching the card radius language. */
-} /* End of inline code. */
-
-/* Verification list: white card holding the "check it yourself" links. */
-.checks {
-  background: var(--card); /* Raised white surface. */
-  border: 1px solid var(--line); /* Hairline warm border. */
-  border-radius: 16px; /* Generous radius: the friendly, editorial card language. */
-  padding: 20px 24px 20px 40px; /* Room for list markers inside the card. */
-  display: grid; /* Stack rows with uniform gaps... */
-  gap: 10px; /* ...10px between checks. */
-  margin: 0; /* The card's own margin is owned by surrounding flow. */
-} /* End of checks card. */
-
-/* Links inside the checks card: coral, semi-bold — the actionable element. */
-.checks a {
-  color: var(--coral); /* Coral = "do this" in the VibeGate system. */
-  font-weight: 600; /* Emphasis without shouting. */
-} /* End of checks links. */
-
-/* Keyboard focus: a visible amber ring (accessibility basics — never remove outlines bare). */
+/* Keyboard focus: visible amber ring (a11y basics — never remove outlines bare). */
 :focus-visible {
-  outline: 3px solid var(--amber); /* Amber ring: brand-consistent and unmissable. */
-  outline-offset: 2px; /* Ring sits off the element edge for clarity. */
+  outline: 3px solid var(--amber); /* Amber ring: brand-consistent, unmissable. */
+  outline-offset: 2px; /* Ring sits off the element edge. */
 } /* End of focus styling. */
+
+/* --- Header (shared frame) ---------------------------------------------------- */
+/* Brand bar: plum ink strip with a coral baseline accent. */
+.site-header {
+  display: flex; /* Row: brand left, context pill right. */
+  justify-content: space-between; /* Opposite edges. */
+  align-items: center; /* One shared baseline. */
+  gap: 16px; /* Minimum breathing room when wrapping. */
+  flex-wrap: wrap; /* Stacks on narrow screens instead of squashing. */
+  padding: 16px 24px; /* Compact bar, comfortable inset. */
+  background: var(--ink); /* Deep plum anchor. */
+  box-shadow: inset 0 -3px 0 var(--coral); /* Coral baseline: the brand underline. */
+} /* End of header. */
+
+/* Wordmark: white Fraunces masthead link. */
+.brand {
+  font-family: var(--font-display); /* Serif voice = the logo. */
+  font-size: 1.45rem; /* Oversized: it IS the brand. */
+  font-weight: 700; /* Bold serif masthead. */
+  letter-spacing: 0.01em; /* Optical tightening at display sizes. */
+  color: #ffffff; /* White on plum (>12:1). */
+  text-decoration: none; /* Logo-link, not underlined text. */
+} /* End of brand. */
+
+/* Context pill: which build/stage this surface is (honest demo framing). */
+.header-tag {
+  font-size: 0.82rem; /* Secondary information. */
+  font-weight: 600; /* Over the muted colour. */
+  color: #d8cdef; /* Light plum-grey: legible on ink, subordinate. */
+  border: 1px solid rgba(255, 255, 255, 0.28); /* Hairline ring defining the pill. */
+  border-radius: 999px; /* Full-pill radius. */
+  padding: 4px 12px; /* Chip breathing room. */
+} /* End of header pill. */
+
+/* --- Layout columns ------------------------------------------------------------- */
+/* Home column: wide enough for the card grid (3-up on desktop). */
+.home-main { max-width: 1120px; margin: 0 auto; padding: 36px 20px 64px; }
+
+/* Event column: same measure (hero + two-column booking stage). */
+.event-main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+
+/* Footer: quiet, centred, hairline-topped context note. */
+.site-footer {
+  max-width: 1120px; /* Aligns with main columns. */
+  margin: 0 auto; /* Centre. */
+  padding: 20px; /* Inset. */
+  border-top: 1px solid var(--line); /* Hairline separation. */
+  color: var(--muted); /* Secondary voice. */
+  font-size: 0.88rem; /* Small print. */
+  text-align: center; /* Centred sign-off. */
+} /* End of footer. */
+
+/* --- Home: hero + filters -------------------------------------------------------- */
+/* Hero panel: plum-to-coral dusk gradient statement block. */
+.hero {
+  background: linear-gradient(135deg, var(--ink) 0%, #4a1e5c 55%, var(--coral-dark) 130%); /* Plum dusk bleeding to coral (warm, unmistakably VibeGate). */
+  color: #ffffff; /* White on plum gradient. */
+  border-radius: var(--radius-lg); /* Statement radius. */
+  padding: 44px 40px 36px; /* Generous stage padding. */
+  margin-bottom: 24px; /* Space before the filters card. */
+} /* End of hero. */
+
+/* Hero headline: huge Fraunces with coral italic accent word. */
+.hero h1 {
+  font-family: var(--font-display); /* Editorial serif. */
+  font-size: clamp(2rem, 5vw, 3.2rem); /* Fluid type: scales with viewport. */
+  line-height: 1.12; /* Tight display leading. */
+  margin: 0 0 12px; /* Space before subhead. */
+} /* End of hero h1. */
+
+/* Accent word inside headlines (coral italic). */
+.hero h1 em { color: var(--amber); font-style: italic; } /* Amber italic: the warm highlight. */
+
+/* Hero subhead: softened white, capped measure for readability. */
+.hero-sub { max-width: 56ch; margin: 0 0 18px; color: #ece5f7; } /* ~56ch = comfortable prose line. */
+
+/* Hero stats: small-caps-feeling translucent chip line. */
+.hero-stats {
+  display: inline-block; /* Hugs its content as a chip. */
+  margin: 0; /* Flow spacing owned by hero. */
+  padding: 6px 14px; /* Chip inset. */
+  border-radius: 999px; /* Pill. */
+  background: rgba(255, 255, 255, 0.14); /* Frosted translucent chip on plum. */
+  border: 1px solid rgba(255, 255, 255, 0.25); /* Hairline definition. */
+  font-size: 0.9rem; /* Secondary size. */
+  font-weight: 600; /* Stats read as facts. */
+} /* End of hero stats. */
+
+/* Filters card: white surface holding the five filter controls. */
+.filters-card {
+  display: flex; /* Row that wraps on small screens. */
+  flex-wrap: wrap; /* Wrap instead of squeeze. */
+  align-items: flex-end; /* Controls bottom-aligned (labels on top, inputs level). */
+  gap: 14px; /* Even gutters. */
+  background: var(--card); /* Raised white. */
+  border: 1px solid var(--line); /* Hairline. */
+  border-radius: var(--radius); /* Card radius. */
+  box-shadow: var(--shadow); /* Resting elevation. */
+  padding: 18px 20px; /* Card inset. */
+  margin-bottom: 18px; /* Space before results. */
+} /* End of filters card. */
+
+/* Filter field: label over control, flexible width. */
+.field { display: flex; flex-direction: column; gap: 6px; flex: 1 1 170px; } /* Grow/shrink around 170px basis. */
+
+/* Field labels: small, semibold, plum-soft. */
+.field label, .field-label { font-weight: 600; font-size: 0.9rem; color: var(--ink-soft); } /* Label voice. */
+
+/* Shared text-control look (filters + payment forms + stepper input). */
+.field input, .field select, .pay-form input, .qty-input {
+  font: inherit; /* Inherit body font (form controls don't by default). */
+  padding: 10px 12px; /* Comfortable click/type target. */
+  border: 1px solid var(--line); /* Hairline border. */
+  border-radius: 10px; /* Control radius. */
+  background: #ffffff; /* White fields on white cards need the border to separate (present). */
+  color: var(--ink); /* Ink text. */
+  width: 100%; /* Fill the field column. */
+} /* End of shared controls. */
+
+/* Focus within controls: coral border + soft ring (in addition to :focus-visible outline). */
+.field input:focus, .field select:focus, .pay-form input:focus, .qty-input:focus { border-color: var(--coral); outline: none; } /* Coral keyline on focus (ring comes from :focus-visible outline where applicable). */
+
+/* Checkbox field: horizontal label+box, no column (filters card last row item). */
+.field-check { flex-direction: row; align-items: center; gap: 8px; padding-bottom: 10px; } /* Row alignment with the other controls' inputs. */
+
+/* Checkbox itself: coral tick (accent-color paints native checks in brand colours). */
+.field-check input { accent-color: var(--coral); width: 18px; height: 18px; } /* 18px target, brand tick. */
+
+/* Status line: loading/count announcements under the filters. */
+.status-line { color: var(--muted); font-size: 0.95rem; margin: 4px 2px 14px; min-height: 1.4em; } /* Reserved height prevents layout jump on load. */
+
+/* --- Buttons --------------------------------------------------------------------- */
+/* Button base: pill-ish, semibold, accessible target size. */
+.btn {
+  font: inherit; /* Body font (buttons don't inherit by default). */
+  font-weight: 700; /* Action emphasis. */
+  padding: 11px 22px; /* Comfortable target. */
+  border-radius: 12px; /* Control radius language. */
+  border: 1px solid transparent; /* Border slot without visual weight by default. */
+  cursor: pointer; /* Hand cursor on hover (non-disabled). */
+  text-decoration: none; /* <a> styled as button stays clean. */
+  display: inline-block; /* Buttons+anchors size by padding. */
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease; /* Micro-interaction (disabled under reduced-motion below). */
+} /* End of button base. */
+
+/* Primary action: coral→amber gradient, white text, lift on hover. */
+.btn-primary {
+  background: linear-gradient(135deg, var(--coral), #ff7a45); /* Coral warming to amber-orange. */
+  color: #ffffff; /* White on coral (large/bold text). */
+  box-shadow: var(--shadow); /* Resting lift. */
+} /* End of primary. */
+.btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--shadow-lg); } /* Hover lift. */
+
+/* Ghost action: outlined plum on transparent (secondary actions). */
+.btn-ghost { background: transparent; border-color: var(--ink-soft); color: var(--ink-soft); } /* Quiet outline button. */
+.btn-ghost:hover:not(:disabled) { background: rgba(27, 18, 48, 0.06); } /* Faint plum wash on hover. */
+
+/* Disabled buttons: muted, flat, no pointer (native disabled semantics do the a11y work). */
+.btn:disabled { background: #d9d2c4; color: #7a7263; cursor: not-allowed; box-shadow: none; transform: none; } /* Sold-out/unavailable grey. */
+
+/* Full-width variant (booking panel actions stack full-bleed). */
+.btn-block { display: block; width: 100%; text-align: center; } /* Block buttons in the checkout column. */
+
+/* --- Home: event cards -------------------------------------------------------------- */
+/* Card grid: responsive columns without media queries (auto-fill + minmax). */
+.event-grid {
+  list-style: none; /* <ul> reset: cards are the bullets. */
+  margin: 0; /* Grid owns spacing. */
+  padding: 0; /* Reset. */
+  display: grid; /* CSS grid layout. */
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); /* As many ≥300px columns as fit. */
+  gap: 22px; /* Gutters. */
+} /* End of grid. */
+
+/* Card shell: white, rounded, clipped art, hover lift. */
+.event-card {
+  background: var(--card); /* Raised white. */
+  border: 1px solid var(--line); /* Hairline. */
+  border-radius: 20px; /* Card radius (between base and hero). */
+  overflow: hidden; /* Clip the art gradient to the radius. */
+  box-shadow: var(--shadow); /* Resting elevation. */
+  transition: transform 0.15s ease, box-shadow 0.15s ease; /* Hover micro-lift. */
+} /* End of card shell. */
+.event-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); } /* Hover lift. */
+
+/* Whole-card link: block, unstyled, inherits text colour. */
+.card-link { display: block; color: inherit; text-decoration: none; height: 100%; } /* The <a> is the card. */
+
+/* Card art: gradient header panel (theme classes below). */
+.card-art { position: relative; height: 132px; } /* Fixed art band; badges anchor inside. */
+
+/* Art themes: event-template gradients (mock `theme` field picks one). */
+.theme-coral { background: linear-gradient(135deg, #ff5a5f, #ffb020); } /* Coral→amber sunset. */
+.theme-violet { background: linear-gradient(135deg, #2a1656, #7c3aed); } /* Plum→violet night. */
+.theme-amber { background: linear-gradient(135deg, #f59e0b, #fbbf24); } /* Golden hour. */
+.theme-teal { background: linear-gradient(135deg, #0f766e, #2dd4bf); } /* Lagoon teal. */
+
+/* Date badge: white tile floating on the art (day big, month small). */
+.date-badge {
+  position: absolute; /* Anchored to the art panel. */
+  left: 16px; bottom: 14px; /* Bottom-left stage position. */
+  background: #ffffff; /* White tile. */
+  color: var(--ink); /* Plum numerals. */
+  border-radius: 12px; /* Tile radius. */
+  padding: 6px 12px 8px; /* Tile inset. */
+  display: flex; flex-direction: column; align-items: center; /* Stacked day/month. */
+  line-height: 1.05; /* Tight tile type. */
+  box-shadow: var(--shadow); /* Lift off the art. */
+} /* End of date badge. */
+.date-day { font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; } /* Big serif day. */
+.date-month { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--coral-dark); } /* Small caps month. */
+
+/* Art-corner stamps (sold out / low seats on the gradient). */
+.art-badge { position: absolute; top: 12px; right: 12px; } /* Top-right stamp. */
+
+/* Badges: pill state labels (sold out / low seats). */
+.badge { display: inline-block; font-size: 0.8rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; } /* Base pill. */
+.badge-soldout { background: var(--danger); color: #ffffff; } /* Sold out: danger red. */
+.badge-low { background: var(--amber); color: var(--ink); } /* Nearly gone: amber urgency (ink text reads better on amber). */
+
+/* Card text block. */
+.card-body { padding: 18px 20px 20px; } /* Inset under the art. */
+.card-title { font-family: var(--font-display); font-size: 1.35rem; line-height: 1.25; margin: 0 0 4px; } /* Serif card headline. */
+.card-tagline { color: var(--muted); font-style: italic; margin: 0 0 8px; } /* Strapline (mock field). */
+.card-meta { color: var(--muted); font-size: 0.92rem; margin: 2px 0; } /* Where/when lines. */
+.card-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-top: 1px dashed var(--line); margin-top: 14px; padding-top: 12px; } /* Dashed receipt divider. */
+.card-price { font-weight: 800; font-size: 1.12rem; color: var(--ink); } /* Price leads the foot. */
+.card-seats { color: var(--muted); font-size: 0.9rem; } /* Quiet availability text. */
+
+/* Empty state: dashed card inviting a filter reset. */
+.empty-state { border: 2px dashed var(--line); border-radius: var(--radius); background: rgba(255,255,255,0.6); padding: 36px 24px; text-align: center; color: var(--muted); } /* Dashed = "nothing here yet". */
+
+/* --- Event page ------------------------------------------------------------------------ */
+/* Back link: coral text navigation. */
+.back-link { color: var(--coral-dark); font-weight: 700; text-decoration: none; } /* Coral-dark passes AA on paper. */
+.back-link:hover { text-decoration: underline; } /* Hover affordance. */
+
+/* Event hero: full-width gradient stage (theme classes above). */
+.event-hero { border-radius: var(--radius-lg); color: #ffffff; padding: 44px 40px 38px; margin: 14px 0 6px; } /* Stage panel. */
+.event-hero h1 { font-family: var(--font-display); font-size: clamp(2rem, 5vw, 3rem); line-height: 1.12; margin: 0 0 10px; } /* Display headline. */
+.hero-tagline { font-size: 1.12rem; color: rgba(255,255,255,0.88); margin: 0 0 18px; } /* Strapline on gradient. */
+.hero-meta { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; } /* Chip row. */
+.meta-chip { background: rgba(27, 18, 48, 0.55); color: #ffffff; font-weight: 600; font-size: 0.92rem; padding: 7px 14px; border-radius: 999px; } /* Dark translucent chips read on ANY theme gradient. */
+
+/* Two-column stage: tiers (flexible) + booking panel (fixed rail, sticky). */
+.event-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; margin-top: 22px; }
+
+/* Section headings on the event page use the display serif. */
+.tiers-section h2, .panel-title { font-family: var(--font-display); font-size: 1.5rem; margin: 0 0 14px; } /* Serif section voice. */
+
+/* Inline page notice (reload explanations) — red text, reserved space. */
+.error-text { color: var(--danger); font-weight: 600; min-height: 1.3em; margin: 0 0 8px; } /* Alert-toned line. */
+
+/* Tier list: stacked selectable cards. */
+.tier-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; } /* Reset + stack. */
+
+/* Tier card button: white row, coral selection ring, disabled when sold out. */
+.tier-card {
+  width: 100%; /* Full column width (big target). */
+  display: flex; /* Row: check | main | state. */
+  align-items: center; /* Centre the row. */
+  gap: 14px; /* Even gutters. */
+  text-align: left; /* Button text left-aligned (overrides button centre default). */
+  background: var(--card); /* Raised white. */
+  border: 2px solid var(--line); /* Resting hairline (thicker: selection needs a bold edge). */
+  border-radius: var(--radius); /* Card radius. */
+  padding: 18px 20px; /* Row inset. */
+  cursor: pointer; /* Selectable affordance. */
+  font: inherit; /* Body font inside buttons. */
+  color: inherit; /* Ink text. */
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease; /* Selection micro-motion. */
+} /* End of tier card. */
+.tier-card:hover:not(:disabled) { border-color: var(--coral); } /* Hover keyline. */
+.tier-card.selected { border-color: var(--coral); background: #fff8f6; box-shadow: 0 0 0 3px rgba(255, 90, 95, 0.18); } /* Selected: coral edge + soft ring + warm wash. */
+.tier-card.sold-out { opacity: 0.62; cursor: not-allowed; background: #f4efe6; } /* Sold out: ghosted, inert. */
+
+/* Selection tick: circle that fills only when selected. */
+.tier-check { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-weight: 800; color: transparent; } /* Empty ring by default. */
+.tier-card.selected .tier-check { background: var(--coral); border-color: var(--coral); color: #ffffff; } /* Filled coral tick when selected. */
+
+/* Tier name+price stack. */
+.tier-main { display: flex; flex-direction: column; gap: 2px; flex: 1; } /* Takes the middle space. */
+.tier-name { font-family: var(--font-display); font-size: 1.18rem; font-weight: 700; } /* Serif tier name. */
+.tier-price { color: var(--muted); font-weight: 600; } /* Unit price. */
+.tier-seats { color: var(--muted); font-size: 0.92rem; } /* Quiet availability (right side handled by badge classes when urgent). */
+
+/* Hold explanation under the tiers. */
+.hold-note { color: var(--muted); font-size: 0.92rem; margin-top: 14px; } /* Small-print expectation. */
+
+/* --- Booking panel (aside) -------------------------------------------------------------- */
+/* Sticky purchase rail on desktop. */
+.booking-panel {
+  position: sticky; /* Sticks while tiers scroll (desktop). */
+  top: 20px; /* Viewport inset when stuck. */
+  background: var(--card); /* Raised white. */
+  border: 1px solid var(--line); /* Hairline. */
+  border-radius: 20px; /* Panel radius. */
+  box-shadow: var(--shadow-lg); /* Strongest elevation (the money column). */
+  padding: 24px; /* Panel inset. */
+} /* End of panel. */
+.panel-tier { color: var(--muted); margin: 0 0 14px; } /* "General — ₦5,000 each" line. */
+.panel-note { color: var(--muted); font-size: 0.88rem; margin: 12px 0 0; } /* Small print under actions. */
+
+/* Quantity stepper row + cluster. */
+.stepper-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 6px; } /* Label left, stepper right. */
+.stepper { display: flex; align-items: center; gap: 8px; } /* − [n] + cluster. */
+.step-btn { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); font-size: 1.25rem; font-weight: 700; cursor: pointer; color: var(--ink); } /* Round stepper buttons. */
+.step-btn:hover:not(:disabled) { border-color: var(--coral); color: var(--coral-dark); } /* Hover keyline. */
+.step-btn:disabled { opacity: 0.45; cursor: not-allowed; } /* Unavailable stepper state. */
+.qty-input { width: 64px !important; text-align: center; font-weight: 800; } /* Centred count (width overrides .field input 100% — hence !important scoped to this control). */
+
+/* Summary rows (price/total). */
+.summary-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 10px 0; } /* Label/value pair. */
+.summary-total { border-top: 1px dashed var(--line); padding-top: 14px; margin-top: 16px; font-weight: 700; } /* Receipt divider. */
+.summary-total-value { font-family: var(--font-display); font-size: 1.5rem; color: var(--coral-dark); } /* Big serif total. */
+
+/* Checkout state. */
+.checkout-line { color: var(--muted); margin: 0 0 4px; } /* "2 × General — Event" line. */
+.checkout-total { font-family: var(--font-display); font-size: 1.9rem; font-weight: 700; margin: 4px 0 12px; } /* Amount due, display size. */
+.ref-chip { display: inline-block; background: #efe7f7; color: var(--ink); font-family: ui-monospace, Consolas, monospace; font-weight: 700; letter-spacing: 0.06em; padding: 6px 12px; border-radius: 999px; margin: 0 0 14px; } /* Reference pill. */
+.countdown { font-variant-numeric: tabular-nums; font-weight: 800; text-align: center; background: #fff3e2; color: #8a5a00; border: 1px solid #f5ddae; border-radius: 12px; padding: 10px; margin: 0 0 16px; } /* Amber hold timer (tabular figures don't jitter). */
+
+/* Payment form stacking + two-up expiry/CVC row. */
+.pay-form { display: grid; gap: 12px; margin-bottom: 12px; } /* Form rhythm. */
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } /* Expiry | CVC. */
+.demo-hint { font-size: 0.85rem; color: var(--muted); background: var(--paper); border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; margin: 0; } /* Dashed demo-contract note. */
+
+/* Error box: pale-red alert surface (also used full-page). */
+.error-box { background: var(--danger-bg); border: 1px solid var(--danger-line); color: #7a1611; border-radius: 12px; padding: 12px 14px; font-weight: 600; margin: 12px 0; } /* Alert surface. */
+
+/* Confirmed state: gradient tick medallion + oversized reference. */
+.confirm-icon { width: 58px; height: 58px; border-radius: 50%; background: linear-gradient(135deg, var(--coral), var(--amber)); color: #ffffff; display: grid; place-items: center; font-size: 1.7rem; font-weight: 800; margin-bottom: 14px; } /* Success medallion. */
+.ref-big { font-family: ui-monospace, Consolas, monospace; font-size: 1.45rem; font-weight: 800; letter-spacing: 0.14em; text-align: center; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 12px 0; } /* The code to quote, displayed like a ticket stub. */
+
+/* --- Responsive + motion preferences -------------------------------------------------------- */
+/* Tablet/phone: booking panel stacks under the tiers (no sticky rail). */
+@media (max-width: 900px) {
+  .event-layout { grid-template-columns: 1fr; } /* Single column stage. */
+  .booking-panel { position: static; } /* Panel flows after tiers. */
+} /* End of tablet breakpoint. */
+
+/* Small phones: tighter heroes/cards. */
+@media (max-width: 560px) {
+  .hero, .event-hero { padding: 30px 22px 26px; } /* Reduce stage padding. */
+  .event-grid { grid-template-columns: 1fr; } /* One card per row. */
+  .filters-card { padding: 16px; } /* Tighter filter card. */
+} /* End of phone breakpoint. */
+
+/* Reduced motion: honour the OS setting (no lifts/transitions). */
+@media (prefers-reduced-motion: reduce) {
+  .event-card, .btn, .tier-card { transition: none; } /* Kill micro-motion. */
+  .event-card:hover, .btn-primary:hover:not(:disabled) { transform: none; } /* Kill hover lifts. */
+} /* End of reduced-motion. */

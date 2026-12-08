@@ -332,10 +332,72 @@ what you found. Your instructor will read this.
 
 ## Build 6
 
-### Prompt 1: Build 6 prompt (docs/build-6.md)
-- **What I asked:**
-- **What came back:**
-- **What was wrong (or "nothing"):**
+### Prompt 1: Build 6 prompt (docs/build-6.md) + visual verification
+- **What I asked:** Build 6 in plain HTML/CSS/JS (ES modules, no framework,
+  no build step): `public/index.html` (search, city filter, max price, sort)
+  and `public/event.html` (tiers, quantity picker, checkout with hold
+  countdown, mock-card payment); `public/js/ui.js` `el()` helper building
+  DOM with `textContent` only (never innerHTML for data);
+  `public/js/mockData.js` + `public/js/api.js` exposing
+  `listEvents/getEvent/createBooking/pay` (plus `getBooking/cancelBooking`)
+  returning real-API-shaped promises from mock data — pages must never
+  fetch directly; whole-cents prices formatted in ONE function
+  (250000 → ₦2,500); quantity capped at 10 and seats-left; sold-out tier
+  marked + unbookable (disabled); declined card shows an error and allows
+  retry with the hold still ticking; every control labelled, buttons for
+  actions / links for navigation. Standing requirements: line comments on
+  every meaningful line (CSS/HTML sections included), and a showcase the
+  student renders themselves (`npm start` in the browser +
+  `npm run demo:build6` self-check).
+- **What came back:** a full VibeGate frontend — plum/coral/amber tokens
+  grown from the Build 3 seed CSS into a component system (hero, filter
+  card, gradient event cards with date badges + sold-out/low-seat stamps,
+  tier radio-cards with selection tick, quantity stepper, sticky booking
+  rail, checkout with 10-minute hold countdown, test-card form, success
+  ticket); mock catalogue of 6 published shows incl. a deliberately
+  sold-out tier and a 4-seats-left tier; mock api with the real API's
+  shapes/codes (discounting: derive-don't-store seatsLeft, crypto
+  references, `holdUntil`, `PAYMENT_DECLINED` leaving the booking pending,
+  machine-style guards on pay/cancel); `test/mockApi.test.js` proving the
+  mock contract in Node; `scripts/demo-build6.js` (served-asset + seam
+  checks). **Visually verified in the side browser, end to end:** home
+  render → Lagos Tech Meetup → VIP ×2 = ₦30,000 → Book (ref issued,
+  countdown 10:00) → declined card …0002 → “declined… seats still held
+  07:07” → valid card …4242 → “You're booked!” confirmation; sold-out
+  event's tier button `disabled` with “Sold out” Book label.
+- **What was wrong (or "nothing"):** Reviewed-and-fixed before commit:
+  (1) My first `refreshTierCards()` matched cards by aria-label prefix —
+  fragile nonsense; replaced with a `data-tier-id` hook (identity is never
+  parsed from labels). (2) The demo script's source checks initially
+  false-failed on the words `fetch(`/`innerHTML` inside *comments that
+  explain the rules* — checks now strip `//` comments before matching
+  (documentation naming a banned API is not using it). (3) Duplicated
+  artwork badges on cards (gradient stamp + footer text) would double-
+  announce to screen readers — the art stamp sits inside an
+  `aria-hidden` art region; the footer badge is the AT-visible one.
+  (4) Countdown correctness: ticking decrements drift (sleeping tabs);
+  the timer computes remaining from the fixed `holdUntil` instant every
+  tick (ceil), so a slept tab still shows the true remaining hold —
+  and expiry releases seats via `cancelBooking` instead of stranding them.
+  (5) Mock/real parity choices made explicit: unknown or draft tier →
+  mock 404 (documented simplification vs real API's INVALID_STATE for
+  drafts), double-pay → INVALID_TRANSITION (real-API parity over the
+  looser instructor mock), real card-shaped form mapping …0002→decline /
+  else→success against the hint printed on the form. Field errors set
+  `aria-invalid`-style messaging through the alert box; expiry is
+  validated as a real future MM/YY, never trusted from the picker.
+  Verified: `node --check` clean on all modules; `npm test` 109/109;
+  `npm run demo:build6` all PASS; full browser flow above incl. declined
+  retry succeeding on the SAME hold/reference.
+- **Rules I was unsure about:** whether the home sort/menu should include
+  date-range + availability (brief lists search/city/max-price/sort —
+  date bounds are supported by the mock api for parity but not exposed as
+  home controls yet; `onlyAvailable` toggle added beyond the brief as a
+  cheap, honest filter); whether mock references should look like the
+  instructor's `BK-0001` (chose real-API-shaped 8-symbol crypto codes so
+  Build 7's swap is invisible to pages); whether expiry at 10 minutes is
+  demo-friendly (yes — long enough to read the form, short enough to
+  plausibly expire in class; the countdown makes the value visible).
 
 ## Build 7
 

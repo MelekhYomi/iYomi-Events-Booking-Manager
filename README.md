@@ -26,7 +26,29 @@ The design system lands with the frontend in Build 6
 (`public/css/styles.css`); the terminal demo already speaks in the
 VibeGate voice.
 
-## Status: Builds 1–5 — domain core … REST API on SQLite, oversell fixed
+## Status: Builds 1–6 — … REST API on SQLite, frontend on mock data
+
+### Build 6 — try it (the website, on mock data)
+
+```bash
+npm start                 # http://localhost:3000 — browse/filter/sort, open an event, book & pay (mock)
+npm run demo:build6       # HTTP + seam checks (pages/assets served, no fetch in pages, no innerHTML)
+npm test                  # 109 tests incl. test/mockApi.test.js (mock contract in Node)
+```
+
+What to see: plum hero with live catalogue stats → search/city/max-price/
+sort (live filtering) → gradient event cards (date badges, Free/low-seats/
+Sold-out states) → event page with selectable tier cards (General
+pre-selected; sold-out tiers disabled) → quantity stepper with live total →
+**Book tickets** holds seats with a **10:00 countdown** → checkout card form
+(test cards on the form itself: `4242…` pays, `4000…0002` declines with
+“seats still held” + retry) → confirmation ticket with the booking
+reference. Architecture: pages call **only** `public/js/api.js` (the seam —
+mock today, one-file `fetch` swap in Build 7); DOM built via `ui.js` `el()`
+with `textContent` everywhere (no `innerHTML`); money formatted in one
+place (`₦`, whole cents underneath). Design: VibeGate plum/coral/amber,
+Fraunces display + Inter body, per-event gradient themes, sticky booking
+rail, fully responsive + reduced-motion respected.
 
 ### Build 5 — try it (the last-seat race, before/after)
 
@@ -185,7 +207,7 @@ store keeps a `bookingsByReference` Map beside the booking list.
 | 3 | Architecture, state machine, server skeleton | ✅ done — `npm start` + `npm run demo:build3` |
 | 4 | Working REST API (in memory) (S02–S07) | ✅ done — `npm run demo:build4` / `docs/api-examples.md` |
 | 5 | SQLite and the overselling fix (S08) | ✅ done — `npm run oversell` (1 winner / 49 SOLD_OUT) |
-| 6 | Frontend on mock data (S05–S07) | ⏳ |
+| 6 | Frontend on mock data (S05–S07) | ✅ done — `npm start` (browse → book → mock pay in browser) |
 | 7 | Login, roles and a connected app (S01, S13, S02–S04) | ⏳ |
 | 8 | Refunds, waitlist, expiry, real test suite (S09–S12) | ⏳ |
 | 9 | QR check-in, CI, security, demo-ready (S14–S16) | ⏳ |
