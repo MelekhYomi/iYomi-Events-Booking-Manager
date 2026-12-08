@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- VibeGate · public/index.html · Build 3 static-site proof (grows into the Build 6 frontend). -->
+<!-- COMMENTING STANDARD: every meaningful line/section is commented (see src/domain/errors.js). -->
+<html lang="en">
+  <!-- Head: charset/viewport metadata, title, and the ONE stylesheet (no inline styles/scripts: CSP-ready). -->
+  <head>
+    <!-- Charset first: declare UTF-8 before any text (₦, accents) is parsed. -->
+    <meta charset="utf-8" />
+    <!-- Viewport: lay out at device width so phones get the mobile design, not a zoomed desktop page. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Title: the browser tab / screen-reader name of this page. -->
+    <title>VibeGate — Build 3 server is serving</title>
+    <!-- Stylesheet: all presentation lives in css/styles.css (VibeGate design tokens). -->
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <!-- Body: header (brand) + main (what is running and how to check it). -->
+  <body>
+    <!-- Site header: the VibeGate wordmark — plum ink bar, coral accent (styles.css). -->
+    <header class="site-header">
+      <!-- Brand link to home (this page); text, not an image, so it works with zero assets. -->
+      <a class="brand" href="/">VibeGate</a>
+      <!-- Header tag: which Build's deliverable this static page proves. -->
+      <span class="header-tag">Build 3 · HTTP shell</span>
+    </header>
+    <!-- Main column: centred, readable measure (max-width in styles.css). -->
+    <main>
+      <!-- Page heading: what the visitor is looking at. -->
+      <h1>The server is serving static files ✓</h1>
+      <!-- One-paragraph explanation: this page's existence from public/ IS the Build 3 proof. -->
+      <p>
+        This page was read from <code>public/index.html</code> by VibeGate's new HTTP shell
+        (<code>src/http/app.js</code>). If you can read it in a browser, static serving works —
+        including the <code>public/</code> containment guarantee: no URL can escape that folder.
+      </p>
+      <!-- "Check it yourself" list: concrete URLs for the student to open/test. -->
+      <h2>Check it yourself</h2>
+      <!-- Unordered list of verification links (real links: keyboard/screen-reader friendly). -->
+      <ul class="checks">
+        <!-- Health endpoint: JSON {"status":"ok"} — the uptime/readiness probe. -->
+        <li><a href="/health">GET /health</a> — should return JSON <code>{"status":"ok"}</code></li>
+        <!-- This stylesheet: proves nested static paths (/css/...) serve with text/css. -->
+        <li><a href="/css/styles.css">GET /css/styles.css</a> — this page's styles, served as <code>text/css</code></li>
+        <!-- Unknown API path: proves the standard JSON 404 shape (never an HTML error page). -->
+        <li><a href="/api/anything">GET /api/anything</a> — should return the JSON 404 error shape</li>
+      </ul>
+      <!-- Roadmap note: what the later Builds turn this shell into. -->
+      <h2>What comes next</h2>
+      <!-- Forward map: Build 4 API routes, Build 6 full frontend in this same public/ folder. -->
+      <p>
+        Build 4 adds the REST API behind this shell. Build 6 turns
+        <code>public/</code> into the full browse/book/pay frontend.
+        The domain rules already running underneath are Builds 1–2 (terminal demos:
+        <code>npm run demo</code>, <code>npm run demo:build2</code>).
+      </p>
+    </main>
+  </body>
+</html>

@@ -26,11 +26,33 @@ The design system lands with the frontend in Build 6
 (`public/css/styles.css`); the terminal demo already speaks in the
 VibeGate voice.
 
-## Status: Builds 1–2 — domain core, search, sorting, first tests
+## Status: Builds 1–3 — domain core, search/sort, HTTP server skeleton
 
 Each Build ships a **runnable showcase you can render and test yourself**
-(`npm run demo`, `npm run demo:build2`, …) — Builds 1–2 run in the terminal;
-the browser rendering arrives with the server (Build 3) and UI (Build 6).
+(`npm run demo`, `npm run demo:build2`, `npm run demo:build3`, …).
+Build 3 adds the web server — from here on, “render it” also means
+opening your browser.
+
+### Build 3 — try it (this one renders in your browser)
+
+```bash
+npm start                 # http://localhost:3000  — the VibeGate static site from public/
+npm run demo:build3       # 10-check HTTP self-test (health, static, error shapes, traversal…)
+npm run demo:build3 -- --serve   # same server, stays up for browsing (or just use npm start)
+npm test                  # 81 tests: state machine (exhaustive), router, real-HTTP shell
+```
+
+Open http://localhost:3000 — you should see the VibeGate page served from
+`public/index.html`; its “Check it yourself” links hit `/health` (JSON
+`{"status":"ok"}`), `/css/styles.css`, and an unknown API route (the
+standard JSON 404). Build 3 delivered: the layered architecture in
+[docs/architecture.md](docs/architecture.md), the booking life cycle as
+frozen data + `canTransition`/`assertTransition` in
+`src/domain/bookingStateMachine.js` (e.g. paying a *cancelled* booking is
+`INVALID_TRANSITION`), and the `node:http` shell in `src/http/` (tiny
+`:param` router, one JSON error shape for everything, status mapping in
+one place, static files that provably cannot escape `public/`). No API
+routes yet — those are Build 4.
 
 ### Build 2 — try it
 
@@ -112,7 +134,7 @@ store keeps a `bookingsByReference` Map beside the booking list.
 |---|---|---|
 | 1 | Domain core in the terminal | ✅ done |
 | 2 | Event search, sorting, backlog, first tests (S02–S06, S16) | ✅ done — `npm run demo:build2` |
-| 3 | Architecture, state machine, server skeleton | ⏳ |
+| 3 | Architecture, state machine, server skeleton | ✅ done — `npm start` + `npm run demo:build3` |
 | 4 | Working REST API (in memory) (S02–S07) | ⏳ |
 | 5 | SQLite and the overselling fix (S08) | ⏳ |
 | 6 | Frontend on mock data (S05–S07) | ⏳ |
