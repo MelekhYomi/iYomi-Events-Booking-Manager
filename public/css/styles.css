@@ -1,0 +1,113 @@
+/* =============================================================================
+   VibeGate · public/css/styles.css · Build 3 (seed of the Build 6 design system)
+   -----------------------------------------------------------------------------
+   COMMENTING STANDARD: every rule says what it styles and why (see
+   src/domain/errors.js). Identity: deep plum ink, coral->amber accent,
+   warm paper, Fraunces display + Inter body (system fallbacks when offline).
+   Build 6 expands this file into the full component stylesheet; the tokens
+   (custom properties) below are the contract later pages build on.
+   ============================================================================= */
+
+/* Design tokens: the whole palette/typography in one obvious place. */
+:root {
+  --ink: #1b1230; /* Deep plum ink: header bar, headings, primary text. */
+  --paper: #fbf7f0; /* Warm off-white page background (never stark white). */
+  --card: #ffffff; /* Raised surfaces (cards, panels) above the paper. */
+  --coral: #ff5a5f; /* Primary accent: actions, highlights, the brand dot. */
+  --amber: #ffb020; /* Secondary accent: gradient partner to coral, sparingly. */
+  --muted: #5c5468; /* Muted plum-grey for secondary text (still AA on paper). */
+  --line: #e4dccd; /* Hairline borders on the warm paper. */
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif; /* Headings: editorial serif, graceful offline fallback. */
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* Body: humanist sans stack, system fonts offline. */
+} /* End of design tokens. */
+
+/* Reset-ish: predictable sizing everywhere (padding/border inside declared widths). */
+* { box-sizing: border-box; }
+
+/* Page base: warm paper, plum text, generous leading for reading comfort. */
+body {
+  margin: 0; /* Remove the browser's default 8px body margin — layout owns spacing now. */
+  font-family: var(--font-body); /* Body stack (Inter when available). */
+  background: var(--paper); /* Warm paper canvas. */
+  color: var(--ink); /* Plum ink text. */
+  line-height: 1.6; /* Airy leading: long-form comfort at body sizes. */
+} /* End of body base. */
+
+/* Centred reading column: cap width, breathe on the sides. */
+main {
+  max-width: 760px; /* ~65ch measure: comfortable line lengths for prose. */
+  margin: 0 auto; /* Centre the column horizontally. */
+  padding: 40px 20px 72px; /* Roomy top, generous bottom (room to scroll/stop). */
+} /* End of main column. */
+
+/* Brand bar: plum ink strip anchoring every page (Build 6 reuses this). */
+.site-header {
+  display: flex; /* Row layout: brand left, tag right. */
+  justify-content: space-between; /* Push the two children to opposite edges. */
+  align-items: center; /* Vertically centre brand + tag on one baseline. */
+  gap: 16px; /* Minimum breathing room when the row wraps narrow. */
+  flex-wrap: wrap; /* Allow stacking on very small screens instead of squashing. */
+  padding: 14px 20px; /* Compact bar height with comfortable side inset. */
+  background: var(--ink); /* Deep plum: the brand's anchor colour. */
+} /* End of header bar. */
+
+/* Wordmark link: white serif, no underline, coral dot drawn via ::after-like accent (colour only here). */
+.brand {
+  font-family: var(--font-display); /* Serif wordmark = the editorial brand voice. */
+  font-size: 1.35rem; /* Slightly oversized: it IS the logo. */
+  font-weight: 700; /* Bold serif reads as a masthead. */
+  letter-spacing: 0.01em; /* Optical tightening for large serif type. */
+  color: #ffffff; /* White on plum (contrast > 12:1). */
+  text-decoration: none; /* A logo-link, not an underlined text link. */
+} /* End of brand link. */
+
+/* Build tag in the header: small, muted-on-plum label of what this page proves. */
+.header-tag {
+  font-size: 0.85rem; /* Secondary information size. */
+  color: #cfc4e8; /* Light plum-grey: legible on ink, clearly subordinate. */
+} /* End of header tag. */
+
+/* Headings: Fraunces serif — the display voice of VibeGate. */
+h1, h2 {
+  font-family: var(--font-display); /* Serif display for all headings. */
+  line-height: 1.2; /* Tight leading suits large display type. */
+} /* End of heading font rule. */
+
+/* H1: the page's single headline. */
+h1 { font-size: 2.2rem; margin: 0 0 16px; } /* Large, with a paragraph's worth of space below. */
+
+/* H2: section heads inside the column. */
+h2 { font-size: 1.4rem; margin: 36px 0 10px; } /* Clear separation from the preceding block. */
+
+/* Inline code: ticket references/paths/JSON — plum-tinted chip for scannability. */
+code {
+  font-family: ui-monospace, "SF Mono", Consolas, monospace; /* System mono stack: no webfont needed for code. */
+  font-size: 0.92em; /* Slightly smaller than surrounding prose (code convention). */
+  background: #efe7f7; /* Pale plum wash behind code. */
+  color: var(--ink); /* Ink text on the wash (contrast-safe). */
+  padding: 0.1em 0.35em; /* Chip breathing room without line-height jump. */
+  border-radius: 6px; /* Soft corners matching the card radius language. */
+} /* End of inline code. */
+
+/* Verification list: white card holding the "check it yourself" links. */
+.checks {
+  background: var(--card); /* Raised white surface. */
+  border: 1px solid var(--line); /* Hairline warm border. */
+  border-radius: 16px; /* Generous radius: the friendly, editorial card language. */
+  padding: 20px 24px 20px 40px; /* Room for list markers inside the card. */
+  display: grid; /* Stack rows with uniform gaps... */
+  gap: 10px; /* ...10px between checks. */
+  margin: 0; /* The card's own margin is owned by surrounding flow. */
+} /* End of checks card. */
+
+/* Links inside the checks card: coral, semi-bold — the actionable element. */
+.checks a {
+  color: var(--coral); /* Coral = "do this" in the VibeGate system. */
+  font-weight: 600; /* Emphasis without shouting. */
+} /* End of checks links. */
+
+/* Keyboard focus: a visible amber ring (accessibility basics — never remove outlines bare). */
+:focus-visible {
+  outline: 3px solid var(--amber); /* Amber ring: brand-consistent and unmissable. */
+  outline-offset: 2px; /* Ring sits off the element edge for clarity. */
+} /* End of focus styling. */

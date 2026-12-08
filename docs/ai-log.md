@@ -130,10 +130,63 @@ what you found. Your instructor will read this.
 
 ## Build 3
 
-### Prompt 1: Build 3 prompt (docs/build-3.md)
-- **What I asked:**
-- **What came back:**
-- **What was wrong (or "nothing"):**
+### Prompt 1: Build 3 prompt (docs/build-3.md) + browser-renderable showcase
+- **What I asked:** Build 3 in plain JavaScript (no packages):
+  `docs/architecture.md` with the three Mermaid diagrams (layers with
+  may/may-not sentences, data model, booking life cycle);
+  `src/domain/bookingStateMachine.js` as frozen data with
+  `canTransition`/`assertTransition` (`INVALID_TRANSITION` on illegal
+  moves); a `node:http` router (`src/http/router.js`, `:params`) and shell
+  (`src/http/app.js`: `GET /health`, JSON 404 for unknown `/api`, JSON 400
+  for bad JSON, one `{"error":{"code","message"}}` shape, static files from
+  `public/` that can never escape it, no stack traces to clients);
+  `src/server.js` + `src/config.js` (`PORT` env, default 3000) and a
+  `start` script; tests for every legal/illegal move, the router, and a
+  real HTTP `/health` request. Standing requirements carried over: every
+  meaningful line commented, and a showcase the student can render/test
+  themselves — here `npm run demo:build3` (10-check self-test) plus
+  `npm start` serving a real page in the browser.
+- **What came back:** all of the above, plus `Router` shorthand verbs and a
+  `createRouter()` factory; `parsePort()` as a pure, testable helper;
+  `public/index.html` + `public/css/styles.css` seeding the VibeGate design
+  tokens (plum/coral/amber, Fraunces/Inter) so static serving has something
+  real to serve and Build 6 inherits the shell; `scripts/demo-build3.js`
+  (self-check mode + `--serve` stay-up mode); tests
+  `bookingStateMachine.test.js` (exhaustive 5×5 matrix),
+  `router.test.js`, `httpApp.test.js` (real HTTP incl. leak-free 500,
+  oversized-body cap, HEAD, traversal + symlink containment),
+  `config.test.js` — 81 tests total, all passing. `npm start` smoke-verified
+  live (`/health` → `{"status":"ok"}`, `/` → 200), process stopped after.
+- **What was wrong (or "nothing"):** Traps designed-for and tested rather
+  than discovered in production: (1) HEAD requests — an implicit
+  `request.method === 'HEAD'` check buried in static serving (and none for
+  routed handlers) would send bodies on HEAD responses; the shell now has
+  one explicit `headOnly` path (GET-route fallback, headers incl.
+  content-length, zero body bytes) with a wire-level test. (2) UTF-8 split
+  across body chunks — concatenating chunk *strings* corrupts a multi-byte
+  character straddling a chunk boundary; bodies are buffered as Buffers and
+  decoded once. (3) `fetch` normalises `/../` client-side, so a naive test
+  would "prove" traversal safety without ever sending a traversal — the
+  tests send encoded dot-segments VERBATIM via raw `node:http`, against a
+  temp public/ with a secret beside it, plus a real symlink-escape case.
+  (4) `Number('') === 0` would silently turn an empty `PORT=` into port 0;
+  `parsePort` treats '' as unset (→3000) and rejects `3000x`/fractions
+  (where `parseInt` would silently accept). (5) `'constructor'` as a state
+  or sort key must not pass via `Object.prototype` — `Object.hasOwn`
+  guards in the state machine (and Build 2's sorter) with regression tests.
+  Deliberately NOT done yet (later Builds, noted in architecture.md):
+  API routes/services/repository (Build 4), database path + auth secrets
+  in config (Builds 5/7), security headers/rate limiting (Build 9).
+- **Rules I was unsure about:** whether `assertTransition` on an *unknown*
+  state should say INVALID_TRANSITION or VALIDATION (chose
+  INVALID_TRANSITION with `allowed: []` — the move is illegal; unknown
+  states are the caller's bug, and one code keeps the API mapping simple);
+  whether HEAD should fall back to GET routes or 404 (chose fallback —
+  HEAD /health succeeding is what health tooling expects); whether bad
+  JSON to an *unmatched* route should be 400 or 404 (body is parsed before
+  dispatch, so 400 wins — consistent with "bad JSON is always a 400");
+  whether double `Content-Length` on HEAD errors needed special handling
+  (sendJson computes one length for both modes — tested).
 
 ## Build 4
 
