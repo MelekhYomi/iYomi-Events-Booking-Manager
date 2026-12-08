@@ -26,3 +26,14 @@ export function parsePort(value) {
 // PORT: the server's listen port, validated at import time (a bad PORT
 // crashes startup immediately with the RangeError above — never half-way).
 export const PORT = parsePort(process.env.PORT); // Read PORT from the environment (hosting platforms inject it), defaulting inside parsePort.
+
+// fileURLToPath — resolve the default database file relative to THIS module (not cwd).
+import { fileURLToPath } from 'node:url';
+
+// DEFAULT_DATABASE_PATH: <project root>/data/ticketing.db (src/../data/...).
+// data/ is git-ignored (.gitignore) — the file is local state, never source.
+const DEFAULT_DATABASE_PATH = fileURLToPath(new URL('../data/ticketing.db', import.meta.url));
+
+// DATABASE_PATH: env override (tests/deployments) or the default file above.
+// Build 5: the SQLite file the server persists to, so data survives restarts.
+export const DATABASE_PATH = process.env.DATABASE_PATH || DEFAULT_DATABASE_PATH;

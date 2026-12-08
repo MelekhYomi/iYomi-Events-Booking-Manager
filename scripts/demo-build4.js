@@ -14,8 +14,11 @@
 // restarting clears it; Build 5 persists to SQLite.
 // =============================================================================
 
-// createVibeGateServer — the full Build 4 wiring (memory repo + mock gateway).
+// createVibeGateServer — the full wiring (mock gateway; repository injected below).
 import { createVibeGateServer } from '../src/server.js';
+
+// createMemoryRepository — injected so the walkthrough is ephemeral/reproducible (never touches data/ticketing.db).
+import { createMemoryRepository } from '../src/repositories/memory.js';
 
 // listen(server): bind an ephemeral loopback port; resolve the chosen port.
 function listen(server) {
@@ -28,7 +31,7 @@ function close(server) {
 } // End of close().
 
 // --- Boot the real server ------------------------------------------------------------
-const server = createVibeGateServer(); // Full stack: routes -> services -> memory repo + mock gateway.
+const server = createVibeGateServer({ repository: createMemoryRepository() }); // Full stack on an ephemeral memory repo (re-runnable story).
 const base = `http://127.0.0.1:${await listen(server)}`; // Ephemeral base URL for all fetch steps.
 let failures = 0; // Failure count driving the exit code.
 const check = (label, ok, detail = '') => { // Record one story beat's verdict.

@@ -6,9 +6,10 @@
 //
 // This file's job: WIRE layers together and (when run directly) start
 // listening. It contains no business rules and no routing decisions — it
-// constructs the Router, hands it to the HTTP shell (app.js), and listens.
-// Build 4 grows this file's wiring (services + repository + payment
-// gateway); the pattern — one composition root, injectable parts — stays.
+// constructs services over an injected repository/gateway, registers their
+// routes, hands the router to the HTTP shell (app.js), and listens. The
+// pattern — one composition root, injectable parts — is what let Build 5
+// swap memory->SQLite by changing ONE default line below.
 // =============================================================================
 
 // pathToFileURL — compare "am I the main module?" without path-separator bugs.
@@ -20,12 +21,12 @@ import { createAppServer } from './http/app.js';
 // Router — the route table (router.js) this server dispatches through.
 import { Router } from './http/router.js';
 
-// PORT — validated listen port from the environment (config.js).
-import { PORT } from './config.js';
+// PORT + DATABASE_PATH — validated environment config (config.js).
+import { DATABASE_PATH, PORT } from './config.js';
 
-// createMemoryRepository — the Build 4 data store (in-memory Maps behind the
-// async repository interface; Build 5 swaps in SQLite here, services untouched).
-import { createMemoryRepository } from './repositories/memory.js';
+// createSqliteRepository — the Build 5 default data store (file-backed SQLite
+// behind the same async interface as memory.js; services untouched by the swap).
+import { createSqliteRepository } from './repositories/sqlite.js';
 
 // createMockPaymentGateway — the pretend payment provider (tok_success pays).
 import { createMockPaymentGateway } from './lib/mockPaymentGateway.js';
@@ -43,7 +44,7 @@ import { registerApiRoutes } from './http/routes.js';
 // repository + mock gateway + both services + API routes + HTTP shell);
 // tests/callers may inject their own repository/gateway/router/public dir.
 export function createVibeGateServer({
-  repository = createMemoryRepository(), // Default data store: empty in-memory Maps (Build 5: SQLite file).
+  repository = createSqliteRepository({ path: DATABASE_PATH }), // Default data store: the persistent SQLite file (tests inject ':memory:' or memory repos).
   paymentGateway = createMockPaymentGateway(), // Default payments: the mock provider (tok_success/tok_declined).
   router = new Router(), // Default route table (routes registered below).
   publicDirectory, // Static root override for tests; undefined -> app.js default (public/).
@@ -51,14 +52,16 @@ export function createVibeGateServer({
   const eventService = createEventService({ repository }); // Event rules over the injected repository.
   const bookingService = createBookingService({ repository, paymentGateway }); // Booking rules over repository + gateway.
   registerApiRoutes(router, { eventService, bookingService }); // Attach all endpoints to the router (returns it; wiring side-effect is the point).
-  return createAppServer({ router, publicDirectory }); // The HTTP shell (adds /health if absent) — server, not yet listening.
+  const server = createAppServer({ router, publicDirectory }); // The HTTP shell (adds /health if absent) — server, not yet listening.
+  server.on('close', () => repository.close?.()); // On shutdown, close the data store too (SQLite file handles flush/release; memory close is a no-op).
+  return server; // The wired server (listening is startServer's job, or the caller's in tests).
 } // End of createVibeGateServer().
 
 // startServer(port): create + listen, with a readiness log line and graceful
 // shutdown on SIGINT/SIGTERM (Ctrl-C in dev, stop signals in hosting).
 // Returns the listening server so tests/scripts can close it themselves.
 export function startServer(port = PORT) {
-  const server = createVibeGateServer(); // A stock VibeGate shell (Build 4 injects API routes here instead).
+  const server = createVibeGateServer(); // The full VibeGate stack (SQLite file + services + API routes + shell).
   server.listen(port, () => { // Begin accepting connections; callback fires once bound...
     console.log(`🎟️  VibeGate listening on http://localhost:${port}`); // ...tell the developer exactly where to point the browser...
     console.log(`   Health check: http://localhost:${port}/health`); // ...and the one URL that proves the server is alive.

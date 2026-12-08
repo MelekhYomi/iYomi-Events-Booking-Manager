@@ -14,8 +14,12 @@
 import assert from 'node:assert/strict';
 // after/before/describe/it — server lifecycle + suite structure.
 import { after, before, describe, it } from 'node:test';
-// createVibeGateServer — the full Build 4 wiring (memory repo + mock gateway).
+// createVibeGateServer — the full wiring (mock gateway; repository injected below).
 import { createVibeGateServer } from '../src/server.js';
+
+// createSqliteRepository — this suite runs on SQLite :memory: from Build 5
+// (same interface the API used with memory.js in Build 4; hermetic + persistent-free).
+import { createSqliteRepository } from '../src/repositories/sqlite.js';
 
 // listen(server): bind an ephemeral loopback port; resolve the chosen port.
 function listen(server) {
@@ -80,7 +84,7 @@ async function makePublished(organizer = 'org-1', { tiers = [{ name: 'General', 
 describe('REST API (Build 4)', () => {
   // Fixture: one full-stack server (memory repo + mock gateway) for the suite.
   before(async () => {
-    server = createVibeGateServer(); // Production wiring, in-memory (each suite run starts empty).
+    server = createVibeGateServer({ repository: createSqliteRepository({ path: ':memory:' }) }); // Production wiring over a throwaway SQLite DB (each suite run starts empty, no file touched).
     base = `http://127.0.0.1:${await listen(server)}`; // Ephemeral loopback base for fetch calls.
   }); // End of before().
 
