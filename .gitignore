@@ -1,0 +1,21 @@
+# Dependencies (this project uses none yet, but be safe)
+node_modules/
+
+# Local database (Build 5+) and runtime data — never commit data files
+data/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Secrets — never commit real values; use .env.example as the template
+.env
+.env.*
+!.env.example
+
+# Logs / OS / editor noise
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
