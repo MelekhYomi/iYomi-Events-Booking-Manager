@@ -30,7 +30,9 @@ export const DECLINED_TOKEN = 'tok_declined';
 // Each instance keeps its OWN charge ledger + count (tests stay isolated).
 export function createMockPaymentGateway({ delayMs = 0 } = {}) {
   const chargesByKey = new Map(); // idempotencyKey -> successful charge result (successes only; declines never stored).
+  const refundsByKey = new Map(); // idempotencyKey -> successful refund result (Build 8: refunds idempotent per booking too).
   let chargeCount = 0; // How many times money was ACTUALLY taken (test observable: idempotent replays must not increment).
+  let refundCount = 0; // How many refunds ACTUALLY issued (same observability for the cancel flow).
 
   return { // The gateway interface bookingService depends on (a real provider would expose the same shape).
     // charge({ amountCents, paymentToken, idempotencyKey }): attempt payment.
@@ -50,10 +52,30 @@ export function createMockPaymentGateway({ delayMs = 0 } = {}) {
       return result; // Hand back the receipt.
     }, // End of charge().
 
+    // refund({amountCents, chargeId, idempotencyKey}): give money back (Build 8).
+    // Idempotent per key exactly like charge(): a retried cancel-refund returns
+    // the ORIGINAL refund instead of paying out twice. Always succeeds in the
+    // mock (a real provider could decline/fail — the service treats a throw
+    // here as a failed cancellation and surfaces it).
+    async refund({ amountCents, chargeId, idempotencyKey } = {}) {
+      if (delayMs > 0) await new Promise((resolvePromise) => setTimeout(resolvePromise, delayMs)); // Same simulated latency knob as charge().
+      const previous = refundsByKey.get(idempotencyKey); // Replay check (same logical refund attempt keyed by booking reference).
+      if (previous) return previous; // Original refund returned — money moves once per key.
+      refundCount += 1; // A real (mock) payout happens now, counted once.
+      const result = { status: 'refunded', refundId: `re_${newId()}`, amountCents, chargeId: chargeId ?? null }; // Receipt: refund id + amount + originating charge.
+      refundsByKey.set(idempotencyKey, result); // Remember BEFORE returning (single-threaded check-set atomicity, as charge()).
+      return result; // Hand back the receipt.
+    }, // End of refund().
+
     // chargeCount (getter): successful charges taken by THIS gateway instance.
     // Exists for tests ("paying twice charged once") — production code never reads it.
     get chargeCount() {
       return chargeCount; // The private counter, read-only to the outside.
     }, // End of chargeCount getter.
+
+    // refundCount (getter): successful refunds issued by this instance (tests).
+    get refundCount() {
+      return refundCount; // The private refund counter, read-only outside.
+    }, // End of refundCount getter.
   }; // End of the gateway interface.
 } // End of createMockPaymentGateway().

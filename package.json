@@ -13,6 +13,7 @@
     "demo:build3": "node scripts/demo-build3.js",
     "demo:build4": "node scripts/demo-build4.js",
     "demo:build6": "node scripts/demo-build6.js",
+    "demo:build8": "node scripts/demo-build8.js",
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
     "oversell": "node --disable-warning=ExperimentalWarning scripts/oversell-demo.js",
     "start": "node --disable-warning=ExperimentalWarning src/server.js",

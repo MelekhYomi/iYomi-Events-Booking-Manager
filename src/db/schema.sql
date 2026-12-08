@@ -66,8 +66,27 @@ CREATE TABLE IF NOT EXISTS bookings (
   cancelled_at  TEXT                                                                              -- ISO cancellation instant (NULL until cancelled; set from Build 8).
 );
 
+-- Waitlist entries (Build 8). One row per (attendee, tier) attempt: waiting in
+-- line, then offered (seats held under a deadline), then accepted/expired/
+-- declined. Offered seats are RESERVED in ticket_tiers.sold at offer time,
+-- so capacity arithmetic everywhere else stays the plain sold counter.
+CREATE TABLE IF NOT EXISTS waitlist_entries (
+  id                TEXT PRIMARY KEY,                                                                  -- Server-minted entry id.
+  tier_id           TEXT NOT NULL REFERENCES ticket_tiers (id),                                      -- Tier being queued for.
+  event_id          TEXT NOT NULL REFERENCES events (id),                                            -- Its event (denormalised for ticket screens).
+  user_id           TEXT NOT NULL REFERENCES users (id),                                             -- Attendee in line (bare-row ensured like bookings).
+  quantity          INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 10),                              -- Seats wanted (mirrors the booking cap).
+  status            TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'offered', 'accepted', 'expired', 'declined')), -- Lifecycle (compare-and-set transitions only).
+  created_at        TEXT NOT NULL,                                                                   -- ISO queue-join instant (FIFO order = rowid/insertion).
+  offered_at        TEXT,                                                                            -- ISO offer-made instant (NULL until offered).
+  offer_expires_at  TEXT,                                                                            -- ISO offer deadline (NULL until offered).
+  booking_reference TEXT                                                                             -- Booking minted on accept (NULL until then; plain text, no FK — set after booking insert).
+);
+
 -- Indexes for the three hot lookups (FK columns): tiers-of-an-event,
 -- bookings-of-a-tier (oversell row counts), bookings-of-a-user (my tickets).
 CREATE INDEX IF NOT EXISTS ticket_tiers_event_id ON ticket_tiers (event_id); -- Tiers by event.
 CREATE INDEX IF NOT EXISTS bookings_tier_id ON bookings (tier_id);           -- Bookings by tier.
 CREATE INDEX IF NOT EXISTS bookings_user_id ON bookings (user_id);           -- Bookings by attendee.
+CREATE INDEX IF NOT EXISTS waitlist_tier_id ON waitlist_entries (tier_id);   -- The line for a tier (FIFO head-finding).
+CREATE INDEX IF NOT EXISTS waitlist_user_id ON waitlist_entries (user_id);   -- My waitlist entries / offers.

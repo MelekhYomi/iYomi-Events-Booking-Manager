@@ -1,4 +1,4 @@
-# API examples (Build 4)
+# API examples (Builds 4–8)
 
 Every call the API supports, with `curl`, in the order you would use them:
 create, publish, book, pay. Start the server first:
@@ -7,15 +7,24 @@ create, publish, book, pay. Start the server first:
 npm start          # listens on http://localhost:3000
 ```
 
-The full reference, where you can also try each call, is at http://localhost:3000/docs.
+Try each call below with curl, or import `docs/hoppscotch/build-4.collection.json`
+plus `docs/hoppscotch/local.environment.json` into Hoppscotch (desktop app).
 
 Since Build 5 the data is stored in SQLite (`data/ticketing.db`), so it survives
 a restart. Run `npm run seed` once for a few sample events, or delete the
 `data/` folder to start empty. Ids and booking references are new for every
 event and booking: copy them from each response into the variables below.
 
-Until Build 7 adds login, the caller says who they are with the `x-user-id`
-header. Calls that change data need it.
+Since Build 7, calls that change data need a login token:
+`Authorization: Bearer <token>` (the old `x-user-id` header is retired).
+Sign up / log in first and save the token from the response, e.g.:
+
+```bash
+curl -s -X POST http://localhost:3000/api/auth/signup \
+  -H 'content-type: application/json' \
+  -d '{"name":"Org One","email":"org@test.dev","password":"password123","role":"organizer"}'
+# -> {"token":"...","user":{...}}   save it as ORG_TOKEN (repeat with role "attendee" for ADA_TOKEN)
+```
 
 ## Errors
 
@@ -28,17 +37,17 @@ Every error has the same shape:
 | Code | Status | When |
 |---|---|---|
 | `VALIDATION`, `INVALID_JSON` | 400 | The input is missing or wrong |
-| `UNAUTHENTICATED` | 401 | No `x-user-id` header |
+| `UNAUTHENTICATED`, `INVALID_CREDENTIALS` | 401 | No/invalid Bearer token; or login failed (same message for unknown email and wrong password) |
 | `PAYMENT_DECLINED` | 402 | The mock card was declined. The booking stays pending |
-| `FORBIDDEN` | 403 | Not your event or not your booking |
-| `NOT_FOUND` | 404 | No such event, tier, booking or route |
-| `SOLD_OUT`, `INVALID_STATE`, `INVALID_TRANSITION` | 409 | The request clashes with the current state |
+| `FORBIDDEN` | 403 | Wrong role for this call, or not your event |
+| `NOT_FOUND` | 404 | No such event, tier, booking or route — including another attendee's booking (Build 7 privacy) |
+| `SOLD_OUT`, `INVALID_STATE`, `INVALID_TRANSITION`, `EMAIL_TAKEN`, `NOT_SOLD_OUT`, `ALREADY_ON_WAITLIST`, `OFFER_EXPIRED`, `EVENT_STARTED`, `BOOKING_EXPIRED` | 409 | The request clashes with current state (Build 8 codes: waitlist/expiry/refund rules) |
 
 ## 1. Create an event (organizer)
 
 ```bash
 curl -s -X POST http://localhost:3000/api/events \
-  -H 'content-type: application/json' -H 'x-user-id: org-1' \
+  -H 'content-type: application/json' -H "Authorization: Bearer $ORG_TOKEN" \
   -d '{"title":"Lagos Tech Meetup","city":"Lagos","venue":"Landmark Centre","startsAt":"2026-12-05T17:00:00Z"}'
 ```
 
@@ -54,7 +63,7 @@ EVENT_ID=paste-the-id-here
 
 ```bash
 curl -s -X POST http://localhost:3000/api/events/$EVENT_ID/tiers \
-  -H 'content-type: application/json' -H 'x-user-id: org-1' \
+  -H 'content-type: application/json' -H "Authorization: Bearer $ORG_TOKEN" \
   -d '{"name":"General","priceCents":500000,"capacity":100}'
 ```
 
@@ -67,7 +76,7 @@ TIER_ID=paste-the-id-here
 ## 3. Publish the event (organizer)
 
 ```bash
-curl -s -X POST http://localhost:3000/api/events/$EVENT_ID/publish -H 'x-user-id: org-1'
+curl -s -X POST http://localhost:3000/api/events/$EVENT_ID/publish -H "Authorization: Bearer $ORG_TOKEN"
 ```
 
 `200` with `"status":"published"`. An event with no tiers gets `409 INVALID_STATE`.
@@ -75,7 +84,7 @@ curl -s -X POST http://localhost:3000/api/events/$EVENT_ID/publish -H 'x-user-id
 To take it off the public list again:
 
 ```bash
-curl -s -X POST http://localhost:3000/api/events/$EVENT_ID/unpublish -H 'x-user-id: org-1'
+curl -s -X POST http://localhost:3000/api/events/$EVENT_ID/unpublish -H "Authorization: Bearer $ORG_TOKEN"
 ```
 
 (Publish it again before you carry on.)
@@ -104,7 +113,7 @@ curl -s http://localhost:3000/api/events/$EVENT_ID
 
 ```bash
 curl -s -X POST http://localhost:3000/api/bookings \
-  -H 'content-type: application/json' -H 'x-user-id: ada' \
+  -H 'content-type: application/json' -H "Authorization: Bearer $ADA_TOKEN" \
   -d "{\"tierId\":\"$TIER_ID\",\"quantity\":2}"
 ```
 
@@ -117,7 +126,7 @@ REF=paste-the-reference-here
 ## 7. View a booking (the attendee who made it)
 
 ```bash
-curl -s http://localhost:3000/api/bookings/$REF -H 'x-user-id: ada'
+curl -s http://localhost:3000/api/bookings/$REF -H "Authorization: Bearer $ADA_TOKEN"
 ```
 
 ## 8. Pay for a booking (the attendee who made it)
@@ -129,7 +138,7 @@ A declined card (`402 PAYMENT_DECLINED`, the booking stays pending):
 
 ```bash
 curl -s -X POST http://localhost:3000/api/bookings/$REF/pay \
-  -H 'content-type: application/json' -H 'x-user-id: ada' \
+  -H 'content-type: application/json' -H "Authorization: Bearer $ADA_TOKEN" \
   -d '{"paymentToken":"tok_declined"}'
 ```
 
@@ -137,7 +146,7 @@ A valid card (`200`, `"status":"paid"`):
 
 ```bash
 curl -s -X POST http://localhost:3000/api/bookings/$REF/pay \
-  -H 'content-type: application/json' -H 'x-user-id: ada' \
+  -H 'content-type: application/json' -H "Authorization: Bearer $ADA_TOKEN" \
   -d '{"paymentToken":"tok_success"}'
 ```
 
@@ -148,11 +157,57 @@ Paying again gets `409 INVALID_TRANSITION`, and the card is not charged a second
 Make a second booking (step 6) and cancel it. Its seats go back to the tier.
 
 ```bash
-curl -s -X POST http://localhost:3000/api/bookings/$REF/cancel -H 'x-user-id: ada'
+curl -s -X POST http://localhost:3000/api/bookings/$REF/cancel -H "Authorization: Bearer $ADA_TOKEN"
 ```
 
-`200` with `"status":"cancelled"`. A paid booking gets `409 INVALID_STATE`:
-cancelling paid bookings means refunds, which arrive in Build 8.
+`200` with `"status":"cancelled"`, `refundCents: 0`. Cancelling a **paid**
+booking refunds by policy (next section) and lands in `refunded` instead.
+
+## 10. Refund quote + cancel a paid booking (Build 8, S09)
+
+Preview first (the UI shows this amount before confirming):
+
+```bash
+curl -s http://localhost:3000/api/bookings/$REF/refund-quote -H "Authorization: Bearer $ADA_TOKEN"
+# -> {"refundCents":..., "percent":100|50|0}   (>=7 days: 100%, >=2 days: 50%, else 0%; started: 409 EVENT_STARTED)
+```
+
+Then confirm with the same cancel call as step 9: `200` with
+`"status":"refunded"`, `refundCents` and `refundPercent`. Seats are
+released exactly once — cancelling again gets `409 INVALID_TRANSITION`
+and releases nothing more. Unpaid bookings older than 15 minutes expire
+(the server sweeps every minute; paying one late gets `409 BOOKING_EXPIRED`):
+
+```bash
+curl -s -X POST http://localhost:3000/api/bookings/$REF/pay \
+  -H 'content-type: application/json' -H "Authorization: Bearer $ADA_TOKEN" \
+  -d '{"paymentToken":"tok_success"}'   # after 15 min unpaid -> 409 BOOKING_EXPIRED, seats released
+```
+
+## 11. Waitlist: join, offer, accept (Build 8, S11/S12)
+
+When a tier is sold out, attendees can queue (quantity 1–10):
+
+```bash
+curl -s -X POST http://localhost:3000/api/waitlist \
+  -H 'content-type: application/json' -H "Authorization: Bearer $BAYO_TOKEN" \
+  -d "{\"tierId\":\"$TIER_ID\",\"quantity\":1}"
+# -> 201 {"status":"waiting","position":1,...}
+#    seats available -> 409 NOT_SOLD_OUT · already queued -> 409 ALREADY_ON_WAITLIST
+```
+
+When a seat frees (cancel/expiry/decline), the head of the line is
+*offered* it for 15 minutes — the seats are held for them specifically:
+
+```bash
+curl -s http://localhost:3000/api/waitlist/me -H "Authorization: Bearer $BAYO_TOKEN"
+# -> {"entries":[{"status":"offered","offerExpiresAt":"..."}]}
+
+curl -s -X POST http://localhost:3000/api/waitlist/$ENTRY_ID/accept -H "Authorization: Bearer $BAYO_TOKEN"
+# -> 201 pending booking (pay it as in step 8). Too late -> 409 OFFER_EXPIRED (seat passed on).
+curl -s -X POST http://localhost:3000/api/waitlist/$ENTRY_ID/decline -H "Authorization: Bearer $BAYO_TOKEN"
+# -> 200 declined; the seat passes to the next person immediately.
+```
 
 ## Health check
 

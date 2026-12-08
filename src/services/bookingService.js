@@ -1,5 +1,5 @@
 // =============================================================================
-// VibeGate · src/services/bookingService.js · Build 4 — booking rules for the API
+// VibeGate · src/services/bookingService.js · Builds 4–8 — booking rules for the API
 // -----------------------------------------------------------------------------
 // COMMENTING STANDARD: every meaningful line says what it does, what it
 // represents, and WHY it is written that way (see src/domain/errors.js).
@@ -33,6 +33,18 @@ import { newId, newReference } from '../domain/ids.js';
 // soldOutError (the SOLD_OUT factory used when the atomic reservation loses).
 import { requireQuantity, requireText, soldOutError } from '../domain/validation.js';
 
+// calculateRefund — the S09 refund tiers (domain/refundPolicy.js, Build 8).
+import { calculateRefund } from '../domain/refundPolicy.js';
+
+// createSeatService — seat release + waitlist offering (seatService.js, Build 8);
+// used as the default when the composition root doesn't inject one (stateless
+// over the same repository/clock, so the default is behaviour-identical).
+import { createSeatService } from './seatService.js';
+
+// PENDING_HOLD_MS: how long an unpaid booking holds its seats (15 minutes —
+// the S10 expiry boundary; the maintenance job and lazy pay-expiry share it).
+export const PENDING_HOLD_MS = 15 * 60 * 1000;
+
 // requireActor — the shared identity guard (defined in eventService, reused here: one rule).
 import { requireActor } from './eventService.js';
 
@@ -44,10 +56,12 @@ function toPublicBooking(booking) {
   return visible; // The public shape (a fresh object; the stored record is untouched).
 } // End of toPublicBooking().
 
-// createBookingService({ repository, paymentGateway, now }): build the service.
-// `now` is an injectable clock (default: real time) so tests can pin
-// timestamps deterministically — Build 8 formalises this into lib/clock.js.
-export function createBookingService({ repository, paymentGateway, now = () => new Date() }) {
+// createBookingService({ repository, paymentGateway, clock, now, seatService }):
+// build the service. `clock` (lib/clock.js shape {now()}) is the Build 8 time
+// source; legacy `now` function is still accepted for older direct callers.
+export function createBookingService({ repository, paymentGateway, clock, now, seatService }) {
+  const nowFn = clock ? () => clock.now() : (now ?? (() => new Date())); // One time read path for the whole service (clock wins over legacy now).
+  const seats = seatService ?? createSeatService({ repository, clock: clock ?? { now: nowFn } }); // Seat movements (release+offer) — injected by server.js, defaulted here for direct constructions (oversell tests etc.).
   // getOwnBooking(actor, reference): fetch a booking + ownership, or refuse.
   // Build 7 privacy rule (S13): unknown reference AND somebody else's booking
   // are BOTH NOT_FOUND with the same message — the API never confirms that
@@ -72,6 +86,21 @@ export function createBookingService({ repository, paymentGateway, now = () => n
     } // End of uniqueness loop.
     return reference; // A provably unused reference.
   } // End of uniqueReference().
+
+  // isHoldExpired(booking): has this pending booking outlived its hold? (S10 boundary: age >= PENDING_HOLD_MS).
+  function isHoldExpired(booking) {
+    return new Date(booking.createdAt).getTime() + PENDING_HOLD_MS <= nowFn().getTime(); // Inclusive boundary: exactly-at-hold counts as expired.
+  } // End of isHoldExpired().
+
+  // expireBooking(booking): CAS-cancel a pending booking + release/offer its seats.
+  // Returns the cancelled record, or null when the CAS lost (already resolved
+  // concurrently) — only the CAS winner releases seats, exactly once.
+  async function expireBooking(booking) {
+    const cancelled = await repository.transitionBooking(booking.reference, 'pending', { status: 'cancelled', cancelledAt: nowFn().toISOString() }); // CAS: pending -> cancelled (atomic in both repos).
+    if (!cancelled) return null; // Someone else resolved it first (paid/cancelled): release nothing.
+    await seats.releaseAndOffer(booking.tierId, booking.quantity); // Winner releases + offers onward (FIFO).
+    return cancelled; // The expired-cancelled record.
+  } // End of expireBooking().
 
   return { // The service interface routes call.
     // book(actor, input): create a PENDING booking holding `quantity` seats (S06).
@@ -104,7 +133,7 @@ export function createBookingService({ repository, paymentGateway, now = () => n
         quantity, // ...holding this many seats...
         amountCents: tier.priceCents * quantity, // ...priced in whole cents from the TIER's price (never client-supplied)...
         status: 'pending', // ...unpaid until pay() succeeds...
-        createdAt: now().toISOString(), // ...stamped by the injectable clock.
+        createdAt: nowFn().toISOString(), // ...stamped by the injectable clock.
       }; // End of the booking record.
       try { // Persist the booking...
         return toPublicBooking(await repository.insertBooking(booking)); // ...and return its public view (201 at the route).
@@ -136,30 +165,75 @@ export function createBookingService({ repository, paymentGateway, now = () => n
     // pay(actor, reference, input): pay a PENDING booking with a mock token (S07).
     async pay(actor, reference, input) {
       const booking = await getOwnBooking(requireActor(actor), reference); // Identity -> fetch+ownership (404 either way, S13).
-      assertTransition(booking.status, 'paid'); // State machine FIRST: cancelled/paid bookings are refused BEFORE any money code runs (double-pay impossible here).
+      if (booking.status === 'pending' && isHoldExpired(booking)) { // Hold lapsed before payment (S10 lazy expiry — the maintenance sweep may not have run yet)...
+        await expireBooking(booking); // ...release the seats exactly once (CAS-guarded)...
+        throw new DomainError('BOOKING_EXPIRED', 'This booking expired before payment — your seats were released'); // ...and name it distinctly (409) instead of a generic transition error.
+      } // End of lazy-expiry branch.
+      assertTransition(booking.status, 'paid'); // State machine: cancelled/paid bookings are refused BEFORE any money code runs (double-pay impossible here).
       const paymentToken = requireText(input?.paymentToken, 'paymentToken'); // A token must be supplied (VALIDATION if blank/missing; input?. tolerates a missing body).
       const charge = await paymentGateway.charge({ amountCents: booking.amountCents, paymentToken, idempotencyKey: booking.reference }); // Charge via the gateway ONLY (it never sees a card number); reference = idempotency key (gateway charges once per booking even on retries/races past the guard above).
       if (charge.status !== 'succeeded') { // Declined...
         throw new DomainError('PAYMENT_DECLINED', 'The card was declined. Try another card.'); // ...402, and the booking was NEVER mutated — it stays pending for a retry (S07).
       } // End of decline branch.
-      const paid = { ...booking, status: 'paid', chargeId: charge.chargeId, paidAt: now().toISOString() }; // The paid record: status flip + gateway receipt id (Build 8 refunds need it) + paid timestamp.
+      const paid = { ...booking, status: 'paid', chargeId: charge.chargeId, paidAt: nowFn().toISOString() }; // The paid record: status flip + gateway receipt id (Build 8 refunds need it) + paid timestamp.
       return toPublicBooking(await repository.updateBooking(paid)); // Persist + public view (chargeId stripped by toPublicBooking).
     }, // End of pay.
 
-    // cancel(actor, reference): cancel an UNPAID booking, releasing its seats (Build 4 policy).
-    // Paid bookings: the machine ALLOWS paid->cancelled (the Build 8 refund path), but
-    // Build 4 policy refuses with INVALID_STATE until refunds exist — stated in the error.
+    // cancel(actor, reference): cancel pending (free) or paid (refund by policy) — S09.
+    // Exactly-once is structural: the compare-and-set status transition
+    // (pending->cancelled / paid->refunded) is won by ONE caller; only the
+    // winner refunds/releases. A second cancel finds the booking already in a
+    // final state and dies at the machine guard below — seats can never be
+    // released twice (the Build 8 CAS requirement).
     async cancel(actor, reference) {
       const booking = await getOwnBooking(requireActor(actor), reference); // Identity -> fetch+ownership (404 either way, S13).
-      assertTransition(booking.status, 'cancelled'); // Machine guard: already-cancelled (final) -> INVALID_TRANSITION; pending/paid pass this line...
-      if (booking.status !== 'pending') { // ...so reaching here with non-pending means PAID specifically...
-        throw new DomainError('INVALID_STATE', 'Only unpaid bookings can be cancelled for now'); // ...Build 4 policy: refunds arrive in Build 8 (409 INVALID_STATE, seats untouched).
-      } // End of paid-policy guard.
-      const tier = await repository.findTier(booking.tierId); // The tier whose seats must come back...
-      if (!tier) throw new DomainError('NOT_FOUND', 'Ticket tier not found'); // ...(missing tier = corrupted references; refuse loudly, change nothing).
-      await repository.releaseSeats(booking.tierId, booking.quantity); // Atomic give-back (repo guards sold>=quantity, so the counter can never go negative). Runs BEFORE the status flip below (a crash between leaves seats free with a still-pending booking — recoverable; the reverse would strand paid-for seats).
-      const cancelled = { ...booking, status: 'cancelled' }; // The cancelled record (status flip only — no money field exists yet: nothing was paid).
-      return toPublicBooking(await repository.updateBooking(cancelled)); // Persist + public view.
+      if (booking.status === 'pending') { // Unpaid: nothing to refund, seats simply go back (onward to the waitlist)...
+        const cancelled = await repository.transitionBooking(booking.reference, 'pending', { status: 'cancelled', cancelledAt: nowFn().toISOString() }); // CAS claim (null = a concurrent pay/cancel/expiry won).
+        if (!cancelled) throw new DomainError('INVALID_TRANSITION', 'This booking has already been resolved'); // Race lost: refuse, release nothing.
+        await seats.releaseAndOffer(booking.tierId, booking.quantity); // Winner releases + offers FIFO.
+        return { ...toPublicBooking(cancelled), refundCents: 0, refundPercent: 0 }; // Public view + explicit zero refund (UI copy stays honest).
+      } // End of pending branch.
+      if (booking.status === 'paid') { // Paid: policy-priced refund, then the same exactly-once release.
+        const event = await repository.findEvent(booking.eventId); // Event facts for the policy (startsAt)...
+        if (!event) throw new DomainError('NOT_FOUND', 'Event not found'); // ...(dangling reference = integrity failure; refuse before money moves).
+        const policy = calculateRefund({ amountCents: booking.amountCents, startsAt: event.startsAt, now: nowFn() }); // Tier by time-to-event (throws EVENT_STARTED past the doors).
+        const refunded = await repository.transitionBooking(booking.reference, 'paid', { status: 'refunded', cancelledAt: nowFn().toISOString() }); // CAS claim paid->refunded (machine-legal; exactly one caller wins).
+        if (!refunded) throw new DomainError('INVALID_TRANSITION', 'This booking has already been resolved'); // Race lost (e.g. checked in meanwhile): no refund, no release.
+        const refund = await paymentGateway.refund({ amountCents: policy.refundCents, chargeId: booking.chargeId, idempotencyKey: `refund:${booking.reference}` }); // Money back via the gateway (idempotent per booking — a retried cancel can never double-pay-out).
+        await seats.releaseAndOffer(booking.tierId, booking.quantity); // Winner releases + offers.
+        return { ...toPublicBooking(refunded), refundCents: policy.refundCents, refundPercent: policy.percent, refundId: refund.refundId }; // Public view + refund receipt fields (UI shows the amount).
+      } // End of paid branch.
+      assertTransition(booking.status, 'cancelled'); // Final states (cancelled/refunded/checked_in): always throws INVALID_TRANSITION here.
+      throw new DomainError('INVALID_STATE', 'This booking cannot be cancelled'); // Unreachable (assertTransition threw) — keeps the function total.
     }, // End of cancel.
+
+    // refundQuote(actor, reference): preview a cancel's refund WITHOUT cancelling (UI confirm step).
+    // Pending -> zeros (nothing charged). Paid -> policy at the current clock instant.
+    async refundQuote(actor, reference) {
+      const booking = await getOwnBooking(requireActor(actor), reference); // Owner-only (404 privacy, same as reads).
+      if (booking.status === 'pending') return { reference: booking.reference, status: booking.status, amountCents: booking.amountCents, refundCents: 0, percent: 0 }; // Nothing paid, nothing to return.
+      if (booking.status !== 'paid') throw new DomainError('INVALID_STATE', 'Refunds are only available for pending or paid bookings'); // Final states have no quote.
+      const event = await repository.findEvent(booking.eventId); // Policy inputs...
+      if (!event) throw new DomainError('NOT_FOUND', 'Event not found'); // ...(integrity guard, as in cancel).
+      const policy = calculateRefund({ amountCents: booking.amountCents, startsAt: event.startsAt, now: nowFn() }); // Same pure policy — quote and cancel can never disagree (modulo clock movement between calls).
+      return { reference: booking.reference, status: booking.status, amountCents: booking.amountCents, startsAt: event.startsAt, refundCents: policy.refundCents, percent: policy.percent }; // Preview shape for the confirm UI.
+    }, // End of refundQuote.
+
+    // expirePendingBookings({at, holdMs}): sweep pending bookings older than the hold (S10).
+    // Used by the maintenance job; tests call it (or the job) with a fake clock.
+    // Each expiry goes through the CAS helper, so sweeps racing pays/cancels release exactly once.
+    async expirePendingBookings({ at, holdMs = PENDING_HOLD_MS } = {}) {
+      const nowDate = at ? new Date(at) : nowFn(); // Sweep instant (injectable for tests).
+      const cutoff = nowDate.getTime() - holdMs; // Created-at-or-before this = expired (boundary inclusive: age >= hold).
+      const all = await repository.listBookings(); // Every booking (class-scale scan; the job runs periodically, not per request).
+      const expired = []; // Public views of what expired this sweep.
+      for (const booking of all) { // Examine each booking...
+        if (booking.status !== 'pending') continue; // Paid/final bookings are untouched by expiry (S10).
+        if (new Date(booking.createdAt).getTime() > cutoff) continue; // Still within its hold: leave it.
+        const cancelled = await expireBooking(booking); // CAS-cancel + release + offer onward.
+        if (cancelled) expired.push(toPublicBooking(cancelled)); // Only actual transitions count (race losers excluded).
+      } // End of sweep loop.
+      return expired; // What this sweep expired.
+    }, // End of expirePendingBookings.
   }; // End of the service interface.
 } // End of createBookingService().

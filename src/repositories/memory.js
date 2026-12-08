@@ -28,6 +28,7 @@ export function createMemoryRepository() {
   const events = new Map(); // eventId -> event record.
   const tiers = new Map(); // tierId -> tier record.
   const bookings = new Map(); // reference -> booking record (reference IS the key: lookups never scan).
+  const waitlistEntries = new Map(); // entryId -> waitlist entry record (Build 8; insertion order = FIFO per tier).
 
   return { // The repository interface — repositories/sqlite.js (Build 5) mirrors every method name below.
     // --- Users (Build 7 accounts) ----------------------------------------------
@@ -115,6 +116,53 @@ export function createMemoryRepository() {
       bookings.set(booking.reference, copy(booking)); // Overwrite-by-reference with a copy (pay/cancel status changes flow through here).
       return copy(booking); // Return the stored shape (a copy).
     }, // End of updateBooking.
+    async listBookings() { // Every booking, insertion order (expiry sweeps scan this).
+      return [...bookings.values()].map((booking) => copy(booking)); // Copies out (callers transition via CAS, never by mutating these).
+    }, // End of listBookings.
+    // transitionBooking(reference, expectedStatus, patch): COMPARE-AND-SET.
+    // Applies patch ONLY if the stored status still equals expectedStatus —
+    // the exactly-once guard for concurrent cancel/pay/expiry races. The
+    // check+set run in one synchronous block (no await inside), so in this
+    // single-threaded store two racers cannot both win. Returns the updated
+    // booking, or null when the status had already moved on.
+    async transitionBooking(reference, expectedStatus, patch) {
+      const stored = bookings.get(reference); // The live stored record (internal reference).
+      if (!stored || stored.status !== expectedStatus) return null; // Missing, or status already moved: change nothing.
+      const updated = { ...stored, ...patch }; // Merge the patch over the CURRENT record (fields not in patch survive).
+      bookings.set(reference, copy(updated)); // Store a copy of the transitioned record.
+      return copy(updated); // Hand back the new shape (copy — caller edits can't reach storage).
+    }, // End of transitionBooking.
+
+    // --- Waitlist entries (Build 8) ---------------------------------------------------
+    async insertWaitlistEntry(entry) { // Store a new queue entry (waiting/offered/...).
+      waitlistEntries.set(entry.id, copy(entry)); // Key by entry id, store a copy (Map order = join order per tier).
+      return copy(entry); // Return a copy.
+    }, // End of insertWaitlistEntry.
+    async findWaitlistEntry(id) { // Fetch one entry by id (undefined on miss).
+      return copy(waitlistEntries.get(id)); // Map.get + copy.
+    }, // End of findWaitlistEntry.
+    async updateWaitlistEntry(entry) { // Replace the stored entry having entry.id (upsert; services guard first).
+      waitlistEntries.set(entry.id, copy(entry)); // Overwrite-by-id with a copy.
+      return copy(entry); // Return the stored shape (a copy).
+    }, // End of updateWaitlistEntry.
+    async listWaitlistForTier(tierId) { // A tier's entries in JOIN order (FIFO head-finding reads this).
+      return [...waitlistEntries.values()].filter((entry) => entry.tierId === tierId).map((entry) => copy(entry)); // Filter by tier, copies out, insertion order preserved.
+    }, // End of listWaitlistForTier.
+    async listWaitlistForUser(userId) { // One attendee's entries, NEWEST first (mirrors bookings ordering).
+      return [...waitlistEntries.values()].filter((entry) => entry.userId === userId).reverse().map((entry) => copy(entry)); // Filter + reverse insertion + copies.
+    }, // End of listWaitlistForUser.
+    async listWaitlistEntries() { // Every entry (offer-expiry sweeps scan this).
+      return [...waitlistEntries.values()].map((entry) => copy(entry)); // Copies out, insertion order.
+    }, // End of listWaitlistEntries.
+    // transitionWaitlistEntry(id, expectedStatus, patch): CAS for entry lifecycle
+    // (offered->accepted/expired/declined exactly once — the double-release guard).
+    async transitionWaitlistEntry(id, expectedStatus, patch) {
+      const stored = waitlistEntries.get(id); // Live stored entry.
+      if (!stored || stored.status !== expectedStatus) return null; // Missing, or already moved on: change nothing.
+      const updated = { ...stored, ...patch }; // Merge patch over current entry.
+      waitlistEntries.set(id, copy(updated)); // Store the transitioned copy.
+      return copy(updated); // Return the new shape.
+    }, // End of transitionWaitlistEntry.
 
     // close(): lifecycle no-op for memory (nothing to flush/close). SQLite's
     // close really closes its connection — services never call this; server.js

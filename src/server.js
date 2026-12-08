@@ -45,6 +45,16 @@ import { createAuthService } from './services/authService.js';
 // registerApiRoutes — attaches every REST endpoint to a router (translation + guards).
 import { registerApiRoutes } from './http/routes.js';
 
+// systemClock — default time source threaded into booking/seat/waitlist services + the maintenance job.
+import { systemClock } from './lib/clock.js';
+
+// createSeatService / createWaitlistService — Build 8 seat movements + queue rules.
+import { createSeatService } from './services/seatService.js';
+import { createWaitlistService } from './services/waitlistService.js';
+
+// createMaintenanceJob — expiry sweeps (offer lapse + pending-hold expiry), started by startServer.
+import { createMaintenanceJob } from './jobs/maintenance.js';
+
 // createVibeGateServer(options): THE composition root — build a configured,
 // not-yet-listening server. Defaults wire the full Build 4 stack (memory
 // repository + mock gateway + both services + API routes + HTTP shell);
@@ -53,15 +63,20 @@ export function createVibeGateServer({
   repository = createSqliteRepository({ path: DATABASE_PATH }), // Default data store: the persistent SQLite file (tests inject ':memory:' or memory repos).
   paymentGateway = createMockPaymentGateway(), // Default payments: the mock provider (tok_success/tok_declined).
   authSecret = AUTH_SECRET ?? randomBytes(32).toString('hex'), // Token signing secret: env in real deployments; random per-boot fallback for class demos (logins reset on restart — warned in startServer).
+  clock = systemClock, // Time source for refunds/offers/expiry (tests inject createClock()).
   router = new Router(), // Default route table (routes registered below).
   publicDirectory, // Static root override for tests; undefined -> app.js default (public/).
 } = {}) {
   const eventService = createEventService({ repository }); // Event rules over the injected repository.
-  const bookingService = createBookingService({ repository, paymentGateway }); // Booking rules over repository + gateway.
+  const seatService = createSeatService({ repository, clock }); // Seat movements (release + FIFO offers + offer expiry).
+  const waitlistService = createWaitlistService({ repository, clock, seatService }); // Queue membership + offer acceptance (uses seatService sweeps).
+  const bookingService = createBookingService({ repository, paymentGateway, clock, seatService }); // Booking rules over repository + gateway + seats.
   const authService = createAuthService({ repository, authSecret }); // Account rules over the same repository + signing secret.
-  registerApiRoutes(router, { eventService, bookingService, authService, authSecret }); // Attach all endpoints + guards to the router (returns it; wiring side-effect is the point).
+  registerApiRoutes(router, { eventService, bookingService, authService, authSecret, waitlistService }); // Attach all endpoints + guards to the router (returns it; wiring side-effect is the point).
+  const maintenanceJob = createMaintenanceJob({ bookingService, seatService, clock }); // Expiry sweeper (started by startServer; exposed for tests via server.maintenanceJob).
   const server = createAppServer({ router, publicDirectory }); // The HTTP shell (adds /health if absent) — server, not yet listening.
-  server.on('close', () => repository.close?.()); // On shutdown, close the data store too (SQLite file handles flush/release; memory close is a no-op).
+  server.maintenanceJob = maintenanceJob; // Expose the job (startServer starts it; tests drive runOnce() with a fake clock).
+  server.on('close', () => { maintenanceJob.stop(); repository.close?.(); }); // On shutdown: stop sweeps, then close the data store (SQLite flush/release; memory close is a no-op).
   return server; // The wired server (listening is startServer's job, or the caller's in tests).
 } // End of createVibeGateServer().
 
@@ -70,6 +85,7 @@ export function createVibeGateServer({
 // Returns the listening server so tests/scripts can close it themselves.
 export function startServer(port = PORT) {
   const server = createVibeGateServer(); // The full VibeGate stack (SQLite file + services + API routes + shell).
+  server.maintenanceJob.start(); // Expiry sweeps every minute (offers lapse + stale pendings release); stopped again on server close (see factory hook).
   server.listen(port, () => { // Begin accepting connections; callback fires once bound...
     console.log(`🎟️  VibeGate listening on http://localhost:${port}`); // ...tell the developer exactly where to point the browser...
     console.log(`   Health check: http://localhost:${port}/health`); // ...and the one URL that proves the server is alive.

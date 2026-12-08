@@ -469,10 +469,76 @@ what you found. Your instructor will read this.
 
 ## Build 8
 
-### Prompt 1: Build 8 prompt (docs/build-8.md)
-- **What I asked:**
-- **What came back:**
-- **What was wrong (or "nothing"):**
+### Prompt 1: Build 8 prompt (docs/build-8.md) + browser E2E
+- **What I asked:** Build 8 in plain JavaScript (no packages):
+  `src/lib/clock.js` (controllable time, production = system clock);
+  `src/domain/refundPolicy.js` pure `calculateRefund` (≥7d 100%, ≥2d 50%,
+  <2d 0%, boundaries to the better tier, floored cents, EVENT_STARTED);
+  paid-cancel via state machine + gateway refund + compare-and-set seat
+  release exactly once; `seatService` + `waitlistService` (FIFO timed
+  offers that really hold seats, `POST /api/waitlist` with
+  NOT_SOLD_OUT/ALREADY_ON_WAITLIST, accept route with OFFER_EXPIRED);
+  `src/jobs/maintenance.js` expiring stale pendings + lapsed offers
+  (server interval, tests call `runOnce()`); UI: refund amount before
+  confirm, Join-waitlist on sold-out tiers, offer countdown + Accept on
+  My Tickets; boundary tests for every rule. Standing rules (line
+  comments, renderable showcase) carried over. NOTE: the instructor's
+  example repo contains no Build 8 API implementation to align with (it
+  stops at the domain queue), so the design follows the brief's AI prompt
+  literally, including the two named service files.
+- **What came back:** all of it — clock factory + systemClock threaded
+  through booking/seat/waitlist services and the maintenance job;
+  refund policy with quote endpoint (`GET .../refund-quote`, same pure
+  function so preview ≡ outcome); gateway `refund()` idempotent per
+  booking (refundCount test-observable); CAS transitions in BOTH repos
+  (`transitionBooking`/`transitionWaitlistEntry`: SQL predicate inside
+  the UPDATE / await-free check+set in memory — exactly one winner);
+  `waitlist_entries` table + repository parity; seat model where offers
+  reserve seats in `sold` at offer time (direct bookings can't steal
+  held seats; acceptance mints the pending booking with no re-reserve);
+  maintenance job (offers swept first, then pendings; `runOnce` report;
+  60s interval started in `startServer`, stopped on close, `unref`ed);
+  lazy expiry on pay (`BOOKING_EXPIRED` distinct from INVALID_TRANSITION);
+  frontend: quote-confirm cancel on My Tickets (status-aware amounts),
+  Join-waitlist panel on sold-out tiers (position feedback, already-
+  queued marking), offer cards with live countdowns + Accept/Decline,
+  and a "Pay now" deep-link (`?pay=REF`) completing pay-after-accept.
+  **Browser-verified end to end:** organizer publishes 1-seat show → Ada
+  pays ₦1,000 → Bayo joins (#1) → Ada cancels with **100% quote** →
+  Bayo's offer counts down (14:43…) → Accept → Pay now → paid ticket.
+  Suite: 128 tests (17 new: policy boundaries unit + HTTP refund tiers,
+  double-cancel CAS, lazy+swept expiry, waitlist FIFO/hold/expiry/decline).
+- **What was wrong (or "nothing"):** Reviewed-and-fixed before commit:
+  (1) UI gap found while wiring accept: an accepted offer mints a
+  *pending* booking, but My Tickets had no way to pay it (checkout lives
+  on the event page) — added the `?pay=` deep-link so Pay-now re-enters
+  that exact booking's checkout (and degrades silently if it's resolved).
+  (2) Real bookings have no `holdUntil` (expiry is server-side), so the
+  Build 6 countdown would have computed NaN deadlines against the real
+  API — checkout now shows a static held message when no deadline exists
+  instead of inventing one. (3) My Tickets labelled a *pending* ticket
+  "Paid ₦…" (Build 7 screenshot) — amount lines are status-aware since.
+  (4) Refund ordering: CAS claims before the gateway refund (exactly-once
+  guard first; gateway is idempotent per booking-reference key, so even a
+  crash-retry can't double-pay-out) — the alternative order (refund then
+  claim) could pay out for a race-lost cancel. (5) `docs/debugging-
+  exercise.md` handout was absent from the pack — wrote our own from the
+  real Build 7 SUCCESS_TOKEN bug (reproduce/isolate/fix/regression) and
+  flagged it in README for swap-in when the handout is issued.
+  (6) Existing Build 4-era expectations updated deliberately, not
+  silently: paid-cancel is now a 200 `refunded` (api.test + demo-build4
+  rewritten to a far-future event so the ≥7-day tier is exercised);
+  stranger booking reads stay 404 (Build 7) — re-verified in demo.
+- **Rules I was unsure about:** whether a 0% refund should still land in
+  `refunded` status (chose yes — the booking closes as a refund-case
+  with ₦0, seats release identically; the alternative `cancelled` would
+  erase the distinction the ticket UI shows); offer TTL = hold TTL = 15
+  minutes (one memorable number for both, matching the mock's hold);
+  whether `listMyWaitlistEntries` should lazy-sweep ALL tiers on read
+  (yes — offers must never display as live past their deadline; sweeps
+  are CAS-guarded so concurrent readers are safe); whether decline of a
+  *waiting* (never-offered) entry should be an error (no — idempotent
+  leave-the-line, same endpoint as offer-decline).
 
 ## Build 9
 

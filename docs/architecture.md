@@ -35,7 +35,8 @@ Nothing calls upwards: routes → services → (rules, repositories) → data.
 | Domain rules | `src/domain/` — `inventory.js`, `validation.js`, `eventSearch.js`, `sorting.js`, `waitlistQueue.js`, `bookingStateMachine.js` (pure: no I/O, no HTTP) | Builds 1–3 |
 | Repositories | `src/repositories/` — `memory.js` (Build 4), `sqlite.js` (Build 5); same interface, services unchanged | Builds 4–5 |
 | Data store | In-memory Maps (Builds 1–4) → SQLite file `data/ticketing.db` (Build 5, git-ignored) | Build 5 |
-| Outside services | `src/lib/` — mock payment gateway (Build 4), password/token/ticket signing (Builds 7/9) | Builds 4–9 |
+| Outside services | `src/lib/` — mock payment gateway incl. refunds (Builds 4/8), password/token signing (Builds 7/9), controllable clock (Build 8) | Builds 4–9 |
+| Jobs | `src/jobs/maintenance.js` — offer-lapse + pending-expiry sweeps (interval started in `server.js`) | Build 8 |
 | Composition root | `src/server.js` (`createVibeGateServer`, `startServer`), `src/config.js` (validated `PORT`) | Build 3 |
 
 ### HTTP shell contract (Build 3, `src/http/app.js`)
@@ -63,6 +64,8 @@ erDiagram
   USERS ||--o{ BOOKINGS : makes
   EVENTS ||--o{ TICKET_TIERS : offers
   TICKET_TIERS ||--o{ BOOKINGS : reserves
+  TICKET_TIERS ||--o{ WAITLIST_ENTRIES : queues_for
+  USERS ||--o{ WAITLIST_ENTRIES : waits_on
 
   USERS {
     string id PK
@@ -97,6 +100,18 @@ erDiagram
     string status
     datetime created_at
   }
+  WAITLIST_ENTRIES {
+    string id PK
+    string tier_id FK
+    string event_id FK
+    string user_id FK
+    integer quantity
+    string status
+    datetime created_at
+    datetime offered_at
+    datetime offer_expires_at
+    string booking_reference
+  }
 ```
 
 Notes that the diagrams cannot say:
@@ -112,6 +127,18 @@ Notes that the diagrams cannot say:
   a draft is invisible on the public list.
 - `USERS.role` is one of `attendee`, `organizer`, `staff` (enforced
   server-side from Build 7; the column exists from the first schema).
+- `WAITLIST_ENTRIES` (Build 8): one row per queue attempt. An `offered`
+  row holds its seats **inside `ticket_tiers.sold`** (reserved at offer
+  time), so capacity arithmetic never special-cases holds; accepting
+  converts the hold into a normal `pending` booking (fresh 15-minute
+  payment hold). Lifecycle moves are compare-and-set transitions in both
+  repositories — exactly one caller wins each move, which is what makes
+  seat release exactly-once under concurrent cancel/expire/accept races.
+- Refunds (Build 8): `refunded` is a terminal booking status reached only
+  via CAS from `paid`; the refund amount is policy-derived at cancel time
+  (`src/domain/refundPolicy.js`) and returned on the cancel response —
+  it is deliberately not a stored column (the quote endpoint recomputes
+  it with the same pure function, so preview and outcome cannot drift).
 
 ## Booking life cycle
 

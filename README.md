@@ -26,7 +26,28 @@ The design system lands with the frontend in Build 6
 (`public/css/styles.css`); the terminal demo already speaks in the
 VibeGate voice.
 
-## Status: Builds 1–7 — … frontend connected to the real API (auth + roles)
+## Status: Builds 1–8 — … refunds, waitlist offers, expiry (Build 9 remains)
+
+### Build 8 — try it (refund quotes, waitlist offers, expiry)
+
+```bash
+npm run demo:build8   # deterministic walkthrough on a fake clock: pay→quote 100%→refund→offer→accept→pay→expiry sweep
+npm start             # browser: cancel a paid ticket (quote first!), join a sold-out waitlist, accept an offer in My Tickets
+npm test              # 128 tests incl. refund boundaries at exactly 7d/2d, CAS double-cancel, offer expiry pass-on
+```
+
+The rules, now enforced end-to-end: **refunds** by time-to-event (≥7d
+100%, ≥2d 50%, <2d 0%, floored cents; started events refuse) — cancelling
+always goes through a compare-and-set status transition, so seats release
+**exactly once** even under racing cancel/pay/expire calls. **Pending
+bookings expire** after 15 minutes (maintenance sweep every minute +
+lazy expiry on pay → `BOOKING_EXPIRED`). **Waitlists** are FIFO with
+15-minute offers that *reserve their seats in `sold`* (held seats can't be
+stolen), passing to the next person on decline/expiry. All of it runs on
+an injectable clock (`src/lib/clock.js`) — the tests move time instead of
+waiting for it. One honest note: no instructor debugging-exercise handout
+was in the docs pack, so `docs/debugging-exercise.md` documents our own
+real Build 7 checkout bug hunt instead — swap in the handout when issued.
 
 ### Build 7 — try it (sign up → publish → book → My Tickets)
 
@@ -229,7 +250,7 @@ store keeps a `bookingsByReference` Map beside the booking list.
 | 5 | SQLite and the overselling fix (S08) | ✅ done — `npm run oversell` (1 winner / 49 SOLD_OUT) |
 | 6 | Frontend on mock data (S05–S07) | ✅ done — `npm start` (browse → book → mock pay in browser) |
 | 7 | Login, roles and a connected app (S01, S13, S02–S04) | ✅ done — sign up → publish → book/pay → My Tickets (browser-verified) |
-| 8 | Refunds, waitlist, expiry, real test suite (S09–S12) | ⏳ |
+| 8 | Refunds, waitlist, expiry, real test suite (S09–S12) | ✅ done — `npm run demo:build8`; browser-verified refund + waitlist-offer flow |
 | 9 | QR check-in, CI, security, demo-ready (S14–S16) | ⏳ |
 
 Full criteria per Build: [docs/build-1.md](docs/build-1.md) …

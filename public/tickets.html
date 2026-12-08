@@ -23,6 +23,11 @@
       <h1>My Tickets</h1>
       <!-- Status line: loading / count / errors (role=status announces). -->
       <p id="ticketsStatus" class="status-line" role="status">Loading your tickets…</p>
+      <!-- Seat offers section (Build 8): offered seats with countdowns + waiting lines (hidden until data). -->
+      <section id="offersSection" hidden>
+        <h2 class="section-title">Seat offers</h2>
+        <div id="offersList" class="ticket-list"></div>
+      </section>
       <!-- Ticket list mount: tickets.js renders one card per booking here. -->
       <div id="ticketsList" class="ticket-list"></div>
       <!-- Empty state: no bookings yet (unhidden by JS when the list is empty). -->

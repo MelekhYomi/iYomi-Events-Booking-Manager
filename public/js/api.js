@@ -123,6 +123,31 @@ export async function cancelBooking(reference) {
   return request(`/api/bookings/${encodeURIComponent(reference)}/cancel`, { method: 'POST' }); // Releases seats server-side.
 } // End of cancelBooking().
 
+// refundQuote(reference): GET /api/bookings/:reference/refund-quote (owner) -> preview {refundCents, percent} without cancelling.
+export async function refundQuote(reference) {
+  return request(`/api/bookings/${encodeURIComponent(reference)}/refund-quote`); // Same pure policy as cancel — preview and charge can never disagree (modulo clock).
+} // End of refundQuote().
+
+// joinWaitlist({tierId, quantity}): POST /api/waitlist (attendee) -> entry (+position).
+export async function joinWaitlist({ tierId, quantity = 1 } = {}) {
+  return request('/api/waitlist', { method: 'POST', body: { tierId, quantity } }); // NOT_SOLD_OUT / ALREADY_ON_WAITLIST surface as err.code.
+} // End of joinWaitlist().
+
+// listMyWaitlistEntries(): GET /api/waitlist/me (attendee) -> {entries} active (waiting + offered, enriched).
+export async function listMyWaitlistEntries() {
+  return request('/api/waitlist/me'); // Offer cards + waiting lines render from this.
+} // End of listMyWaitlistEntries().
+
+// acceptWaitlistOffer(entryId): POST /api/waitlist/:id/accept (attendee-owner) -> pending booking.
+export async function acceptWaitlistOffer(entryId) {
+  return request(`/api/waitlist/${encodeURIComponent(entryId)}/accept`, { method: 'POST' }); // OFFER_EXPIRED past the deadline (err.code).
+} // End of acceptWaitlistOffer().
+
+// declineWaitlistOffer(entryId): POST /api/waitlist/:id/decline (attendee-owner) -> entry.
+export async function declineWaitlistOffer(entryId) {
+  return request(`/api/waitlist/${encodeURIComponent(entryId)}/decline`, { method: 'POST' }); // Offered seats pass onward server-side.
+} // End of declineWaitlistOffer().
+
 // --- Accounts (S01) -------------------------------------------------------------------
 // signup(input): POST /api/auth/signup -> {token, user}; persists the session.
 export async function signup(input) {

@@ -17,6 +17,9 @@ import * as api from '../api.js';
 // el/clear/formatters — safe DOM building + the one money/date formatting home.
 import { clear, el, formatCountdown, formatDate, formatMoney, initSessionNav } from '../ui.js';
 
+// getUser — waitlist joins require an account (prompt to login when absent).
+import { getUser } from '../session.js';
+
 // page: the mount point in event.html everything renders into.
 const page = document.querySelector('#page');
 
@@ -74,7 +77,27 @@ async function showEvent(notice = '') {
   selectedTierId = event.tiers.find((tier) => tier.seatsLeft > 0)?.id ?? event.tiers[0]?.id ?? null; // Default-select the first BOOKABLE tier (else the first tier, shown sold out).
   document.title = `${event.title} | VibeGate`; // Real tab title per event.
   renderEvent(notice); // Paint hero + tiers + panel.
+  await tryEnterCheckoutFromLink(); // ?pay=REF deep-link (My Tickets → Pay now): jump straight into that booking's checkout.
 } // End of showEvent().
+
+// tryEnterCheckoutFromLink(): honour ?pay=<reference> by entering checkout for that pending booking.
+// Used by My Tickets "Pay now" (e.g. a waitlist-accepted booking). Silent no-op
+// on any mismatch (wrong event, not yours, already paid): the normal summary
+// page is the safe fallback, and the tickets list remains the truth.
+async function tryEnterCheckoutFromLink() {
+  const payReference = new URLSearchParams(location.search).get('pay'); // Deep-link target booking...
+  if (!payReference) return; // ...absent: ordinary visit, summary panel stands.
+  try { // Fetch the booking via the seam (owner-only server-side)...
+    const found = await api.getBooking(payReference); // Public pending/paid view...
+    if (found.status !== 'pending' || found.eventId !== currentEvent.id) return; // Not payable here: fall back to summary silently.
+    booking = found; // Adopt as the checkout booking (holdUntil may be absent on real bookings — startCountdown degrades gracefully).
+    for (const card of document.querySelectorAll('.tier-card')) card.classList.toggle('selected', card.dataset.tierId === found.tierId); // Exactly its tier reads selected (clear any default elsewhere).
+    panelMode = 'checkout'; // Flip panel state...
+    renderPanel(); // ...paint checkout for this booking...
+    startCountdown(); // ...and start its hold display (static message on real bookings).
+    document.querySelector('#bookingPanel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); // Bring the payment form to the visitor.
+  } catch { /* Deep-link target unavailable/not ours: summary page already rendered correctly — do nothing. */ } // End of lookup guard.
+} // End of tryEnterCheckoutFromLink().
 
 // renderEvent(notice): build the whole page body from currentEvent.
 function renderEvent(notice = '') {
@@ -96,12 +119,68 @@ function renderEvent(notice = '') {
         el('p', { role: 'alert', class: 'error-text', id: 'pageNotice', text: notice }), // Reload notices (e.g. "page refreshed" after a raced sell-out).
         el('ul', { class: 'tier-list', id: 'tierList' }, event.tiers.map((tier) => tierCard(tier))), // One selectable card per tier.
         el('p', { class: 'hold-note', text: 'Booking holds your seats while pending — pay to confirm them.' }), // Expectation-setting (hold expiry itself arrives in Build 8).
+        waitlistSection(event), // Sold-out tiers get a Join-waitlist panel (Build 8); null (filtered by el()) when every tier is bookable.
       ]), // End of tiers section.
       el('aside', { class: 'booking-panel', id: 'bookingPanel', 'aria-label': 'Booking', 'aria-live': 'polite' }), // Live region: panel swaps (summary/checkout/confirmed) announce politely.
     ]), // End of layout.
   ); // End of page render.
   renderPanel(); // Fill the aside for the current panelMode (summary at first).
+  if (event.tiers.some((tier) => tier.seatsLeft === 0)) loadWaitlistStatuses(); // Mark tiers the visitor already queued for (async, fire-and-forget).
 } // End of renderEvent().
+
+// waitlistSection(event): Join-waitlist panel for sold-out tiers (S11 screen).
+function waitlistSection(event) {
+  const soldOutTiers = event.tiers.filter((tier) => tier.seatsLeft === 0); // Only sold-out tiers can be queued for.
+  if (soldOutTiers.length === 0) return null; // Nothing sold out: no panel (el() filters null children).
+  return el('section', { class: 'waitlist-panel', 'aria-label': 'Join the waitlist' }, [ // Panel shell...
+    el('h3', { text: 'Sold out — join the waitlist' }), // Head.
+    el('p', { class: 'card-meta', text: 'If seats free up, we offer them in line order — you will have 15 minutes to accept.' }), // Fairness contract in one line.
+    el('ul', { class: 'waitlist-list' }, soldOutTiers.map((tier) => waitlistRow(tier))), // One row per sold-out tier.
+  ]); // End of panel.
+} // End of waitlistSection().
+
+// waitlistRow(tier): tier name/price + Join button + per-row status line.
+function waitlistRow(tier) {
+  const statusSpan = el('span', { class: 'join-status', id: `join-status-${tier.id}`, role: 'status' }); // Per-tier outcome line (position / already-queued / errors).
+  const joinBtn = el('button', { type: 'button', class: 'btn btn-primary btn-sm', 'data-join-tier': tier.id, text: 'Join waitlist' }); // Join action (data hook for status-marking).
+  joinBtn.addEventListener('click', () => joinWaitlistFor(tier, joinBtn, statusSpan)); // Handler defined below (hoisted function declaration).
+  return el('li', { class: 'waitlist-row' }, [ // Row shell...
+    el('span', { class: 'waitlist-tier', text: `${tier.name} — ${tier.priceCents === 0 ? 'Free' : formatMoney(tier.priceCents)}` }), // Tier + price...
+    joinBtn, // ...join action...
+    statusSpan, // ...and its outcome line.
+  ]); // End of row.
+} // End of waitlistRow().
+
+// joinWaitlistFor(tier, button, statusSpan): join handler for one row (S11).
+async function joinWaitlistFor(tier, button, statusSpan) {
+  if (!getUser()) { location.href = '/login.html'; return; } // Queueing needs an account (offers land in YOUR tickets).
+  button.disabled = true; // One attempt at a time...
+  button.textContent = 'Joining…'; // ...labelled.
+  try { // Join via the seam (quantity 1: the offer converts to a 1-seat pending booking; bigger parties can book freed seats normally if the line is empty... server accepts quantity param — UI keeps the demo simple at 1).
+    const entry = await api.joinWaitlist({ tierId: tier.id, quantity: 1 }); // Server validates sold-out + duplicates.
+    button.textContent = 'On waitlist'; // Joined state sticks (disabled stays)...
+    statusSpan.textContent = `You are #${entry.position} in line — watch My Tickets for an offer.`; // ...with the position promise.
+  } catch (error) { // Refusals (already queued, seats freed meanwhile, auth)...
+    statusSpan.textContent = error.message; // ...shown on the row...
+    if (error.code === 'ALREADY_ON_WAITLIST') button.textContent = 'On waitlist'; // ...already-queued is a terminal-for-this-row state (button stays disabled).
+    else { button.disabled = false; button.textContent = 'Join waitlist'; } // ...other failures retry from the row.
+  } // End of join attempt.
+} // End of joinWaitlistFor().
+
+// loadWaitlistStatuses(): mark tiers the visitor already queued for/offered.
+async function loadWaitlistStatuses() {
+  if (!getUser()) return; // Anonymous: nothing to mark (join buttons prompt login instead).
+  let entries; // Their active entries...
+  try { entries = (await api.listMyWaitlistEntries()).entries; } catch { return; } // ...fetch failure leaves plain Join buttons (join click surfaces errors properly).
+  for (const entry of entries) { // Each active entry...
+    const button = document.querySelector(`button[data-join-tier="${entry.tierId}"]`); // Its row button (may be absent if tier sold out at load but freed since — then no panel row exists anymore... freed tier renders bookable instead).
+    if (!button) continue; // No row: nothing to mark.
+    button.disabled = true; // Already queued: joining again is server-refused anyway.
+    button.textContent = entry.status === 'offered' ? 'Offer ready' : 'On waitlist'; // State-accurate label...
+    const span = document.querySelector(`#join-status-${entry.tierId}`); // ...and status line...
+    if (span) span.textContent = entry.status === 'offered' ? 'You have an offer — accept it in My Tickets.' : 'You are in line — watch My Tickets for an offer.'; // ...in words.
+  } // End of marking loop.
+} // End of loadWaitlistStatuses().
 
 // tierCard(tier): one selectable tier row (button semantics, radio behaviour).
 function tierCard(tier) {
