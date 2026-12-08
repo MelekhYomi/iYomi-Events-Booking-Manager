@@ -23,11 +23,35 @@ import { Router } from './http/router.js';
 // PORT — validated listen port from the environment (config.js).
 import { PORT } from './config.js';
 
-// createVibeGateServer(options): build a configured-but-not-listening server.
-// Callers (tests, Build 4's wiring) may inject their own router/public dir;
-// defaults give a stock VibeGate shell with /health + public/ serving.
-export function createVibeGateServer({ router = new Router(), publicDirectory } = {}) {
-  return createAppServer({ router, publicDirectory }); // app.js registers GET /health if missing and returns the http.Server (not yet listening).
+// createMemoryRepository — the Build 4 data store (in-memory Maps behind the
+// async repository interface; Build 5 swaps in SQLite here, services untouched).
+import { createMemoryRepository } from './repositories/memory.js';
+
+// createMockPaymentGateway — the pretend payment provider (tok_success pays).
+import { createMockPaymentGateway } from './lib/mockPaymentGateway.js';
+
+// createEventService / createBookingService — the business-rule layer (Build 4),
+// each constructed over the injected repository/gateway.
+import { createEventService } from './services/eventService.js';
+import { createBookingService } from './services/bookingService.js';
+
+// registerApiRoutes — attaches every REST endpoint to a router (translation only).
+import { registerApiRoutes } from './http/routes.js';
+
+// createVibeGateServer(options): THE composition root — build a configured,
+// not-yet-listening server. Defaults wire the full Build 4 stack (memory
+// repository + mock gateway + both services + API routes + HTTP shell);
+// tests/callers may inject their own repository/gateway/router/public dir.
+export function createVibeGateServer({
+  repository = createMemoryRepository(), // Default data store: empty in-memory Maps (Build 5: SQLite file).
+  paymentGateway = createMockPaymentGateway(), // Default payments: the mock provider (tok_success/tok_declined).
+  router = new Router(), // Default route table (routes registered below).
+  publicDirectory, // Static root override for tests; undefined -> app.js default (public/).
+} = {}) {
+  const eventService = createEventService({ repository }); // Event rules over the injected repository.
+  const bookingService = createBookingService({ repository, paymentGateway }); // Booking rules over repository + gateway.
+  registerApiRoutes(router, { eventService, bookingService }); // Attach all endpoints to the router (returns it; wiring side-effect is the point).
+  return createAppServer({ router, publicDirectory }); // The HTTP shell (adds /health if absent) — server, not yet listening.
 } // End of createVibeGateServer().
 
 // startServer(port): create + listen, with a readiness log line and graceful

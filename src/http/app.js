@@ -58,14 +58,17 @@ const CONTENT_TYPES = {
 
 // STATUS_BY_CODE: THE one place a DomainError code becomes an HTTP status.
 // Codes listed here get their precise status; any other DomainError code
-// defaults to 400 (see the catch block). New builds add their codes HERE
-// and nowhere else (e.g. payment/refund codes arrive in Builds 4/8).
+// defaults to 400 (see the catch block). Each build adds its codes HERE
+// and nowhere else (Build 4 added UNAUTHENTICATED/PAYMENT_DECLINED/FORBIDDEN).
 const STATUS_BY_CODE = {
   VALIDATION: 400, // Bad input values (missing/fractional/out-of-range fields).
   INVALID_JSON: 400, // Body claimed JSON but did not parse.
   INVALID_PATH: 400, // Malformed percent-encoding in the URL path.
-  INVALID_TRANSITION: 409, // Booking state machine refused the move (Build 3's new code).
+  UNAUTHENTICATED: 401, // No x-user-id identity supplied (Build 4 codes join the map here).
+  PAYMENT_DECLINED: 402, // Mock gateway declined the card; booking stays pending (Build 4).
+  FORBIDDEN: 403, // Authenticated, but not yours: not your event/booking (Build 4).
   NOT_FOUND: 404, // No such event/tier/booking/route/file.
+  INVALID_TRANSITION: 409, // Booking state machine refused the move (Build 3's new code).
   SOLD_OUT: 409, // Capacity rule refused the booking (Build 1 code, wired now for Build 4).
   INVALID_STATE: 409, // Request clashes with current state (e.g. publish without tiers).
   NOT_SOLD_OUT: 409, // Waitlist join attempted while seats remain (Build 1 code, wired for Build 8).
