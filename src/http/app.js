@@ -176,6 +176,9 @@ async function servePublicFile(response, pathname, publicDirectory, method) {
       sendError(response, 404, 'NOT_FOUND', 'File not found', method === 'HEAD'); // 404, standard shape.
       return; // Refuse.
     } // End of is-file check.
+    if (filePath === '/docs.html') { // Documentation-only CSP widening: the Scalar CDN bundle (and its inline styles) must load for /docs.html, while every other page keeps the strict app-wide policy set at dispatch.
+      response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+    } // End of docs-only policy override (replaces, never appends to, the dispatch-time header).
     response.writeHead(200, { // 200 + accurate headers...
       'content-length': fileStats.size, // ...exact byte count (clients can show progress / verify completeness).
       'content-type': CONTENT_TYPES[extname(realFile).toLowerCase()] ?? 'application/octet-stream', // Known extension -> precise type; unknown -> safe binary.

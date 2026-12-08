@@ -22,6 +22,9 @@ import { DomainError } from '../domain/errors.js';
 // createRateLimiter/clientKey — per-IP attempt throttling for login + check-in (Build 9).
 import { clientKey, createRateLimiter } from '../lib/rateLimit.js';
 
+// openApiDocument — the live API contract served at GET /openapi.json (post-Build-9 alignment).
+import { openApiDocument } from './openapi.js';
+
 // toNumber(value): query strings are text — convert numeric fields.
 // ''/absent -> undefined (no filter); anything else -> Number(value),
 // INCLUDING NaN/fractions, which the domain then rejects as VALIDATION
@@ -55,6 +58,8 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     const verdict = limiter.check(clientKey(request, label)); // Record/check this attempt (label namespaces the bucket).
     if (!verdict.allowed) throw new DomainError('RATE_LIMITED', `Too many attempts — wait ${verdict.retryAfterSeconds}s and try again`); // 429 via the shell map; retry hint from the limiter.
   } // End of enforceLimit().
+
+  router.get('/openapi.json', () => ({ status: 200, body: openApiDocument })); // Live OpenAPI document (public/docs.html renders it; scripts/export-openapi.js snapshots it to docs/openapi.json).
 
   // --- Accounts (S01): anyone may attempt signup/login; me needs a token ------
   router.post('/api/auth/signup', async ({ body }) => ({ // SIGN UP: create account + token.
