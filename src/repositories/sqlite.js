@@ -11,8 +11,8 @@
 // values are bound as DATA, never interpolated as SQL text, so injection is
 // structurally impossible. Rows are snake_case columns; the app speaks
 // camelCase — the toEvent/toTier/toBooking mappers below are the one
-// translation point. (reserveSeats/releaseSeats arrive in the Build 5 fix
-// commit: the atomic-UPDATE oversell fix — see docs/ai-log.md.)
+// translation point. reserveSeats/releaseSeats (below) are the Build 5
+// oversell fix: seat-taking decided by the database in one atomic UPDATE.
 // =============================================================================
 
 // openDatabase — connection factory (connection.js: pragmas + schema).
@@ -85,6 +85,13 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     findTier: db.prepare('SELECT * FROM ticket_tiers WHERE id = ?'), // One tier by id.
     updateTier: db.prepare('UPDATE ticket_tiers SET name = ?, price_cents = ?, capacity = ?, sold = ? WHERE id = ?'), // Replace mutable tier fields by id (Build 4 oversell window lives here until the fix commit).
     listTiersForEvent: db.prepare('SELECT * FROM ticket_tiers WHERE event_id = ? ORDER BY rowid'), // An event's tiers in creation order.
+    // THE OVERSELL FIX (SQLite edition): check-and-take in ONE UPDATE.
+    // SQLite executes the whole statement atomically (single-writer): racers
+    // serialise on it, and `sold + ? <= capacity` is evaluated against the
+    // CURRENT row inside the same statement — no stale read is possible.
+    // `.changes` (rows modified) is the verdict: 1 = we won the seats, 0 = full.
+    reserveSeats: db.prepare('UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity'), // Take seats iff room remains — atomically.
+    releaseSeats: db.prepare('UPDATE ticket_tiers SET sold = sold - ? WHERE id = ? AND sold >= ?'), // Give seats back iff that many are sold — atomically (never negative).
     insertBooking: db.prepare('INSERT INTO bookings (id, reference, user_id, event_id, tier_id, quantity, amount_cents, status, charge_id, created_at, paid_at, cancelled_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'), // New booking row (NULLs for unset optionals).
     findBookingByReference: db.prepare('SELECT * FROM bookings WHERE reference = ?'), // The O(1)-equivalent lookup (UNIQUE index on reference).
     listBookingsForUser: db.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY rowid DESC'), // Own bookings, newest first (rowid DESC = reverse insertion; created_at ties at ms resolution would misorder).
@@ -129,6 +136,12 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     async listTiersForEvent(eventId) { // An event's tiers in creation order.
       return sql.listTiersForEvent.all(eventId).map(toTier); // Bound parent filter -> mapped tiers.
     }, // End of listTiersForEvent.
+    async reserveSeats(tierId, quantity) { // Atomically take `quantity` seats iff they fit (see statement comment above).
+      return sql.reserveSeats.run(quantity, tierId, quantity).changes === 1; // true iff exactly one row changed (we won); 0 changes = sold out.
+    }, // End of reserveSeats.
+    async releaseSeats(tierId, quantity) { // Atomically give `quantity` seats back iff that many are sold.
+      return sql.releaseSeats.run(quantity, tierId, quantity).changes === 1; // true iff a row changed (seats actually released).
+    }, // End of releaseSeats.
     async insertBooking(booking) { // Store a new booking (ensuring its user row exists first).
       sql.ensureUser.run(booking.userId); // Bare FK parent for the attendee (same pattern as organizers).
       sql.insertBooking.run(booking.id, booking.reference, booking.userId, booking.eventId, booking.tierId, booking.quantity, booking.amountCents, booking.status, booking.chargeId ?? null, booking.createdAt, booking.paidAt ?? null, booking.cancelledAt ?? null); // Bind fields (?? null: unset optionals persist as SQL NULL).

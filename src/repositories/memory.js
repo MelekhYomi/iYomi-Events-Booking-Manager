@@ -63,6 +63,26 @@ export function createMemoryRepository() {
     async listTiersForEvent(eventId) { // All tiers belonging to one event.
       return [...tiers.values()].filter((tier) => tier.eventId === eventId).map((tier) => copy(tier)); // Filter by parent event, copy out (insertion order within the event).
     }, // End of listTiersForEvent.
+    // reserveSeats(tierId, quantity): THE OVERSELL FIX (memory edition).
+    // Check-and-take happen in one synchronous block with NO await between
+    // them: JavaScript runs this body to completion before any other
+    // request's code interleaves, so two racers cannot both pass. (The
+    // SQLite edition achieves the same atomicity inside ONE UPDATE.)
+    // Returns true when the seats were taken, false when they don't fit.
+    async reserveSeats(tierId, quantity) {
+      const tier = tiers.get(tierId); // The live stored tier (internal reference — mutated deliberately below).
+      if (!tier || tier.sold + quantity > tier.capacity) return false; // Missing tier or insufficient room: take NOTHING, report false.
+      tier.sold += quantity; // Take the seats atomically with the check above (no await in between — the whole method body is one uninterruptible turn).
+      return true; // Seats reserved: the caller may now insert its booking.
+    }, // End of reserveSeats.
+    // releaseSeats(tierId, quantity): give seats back (cancel + insert-failure paths).
+    // Guarded by sold>=quantity so a double-release can never drive sold negative.
+    async releaseSeats(tierId, quantity) {
+      const tier = tiers.get(tierId); // The live stored tier.
+      if (!tier || tier.sold < quantity) return false; // Missing tier, or fewer sold than asked to release: change nothing.
+      tier.sold -= quantity; // Hand the seats back (same no-await atomicity as reserveSeats).
+      return true; // Seats released.
+    }, // End of releaseSeats.
 
     // --- Bookings ---------------------------------------------------------------
     async insertBooking(booking) { // Store a NEW booking record, keyed by its reference.
