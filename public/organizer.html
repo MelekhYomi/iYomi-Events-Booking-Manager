@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- VibeGate · public/organizer.html · Build 7 — organizer dashboard (S02–S04 screens). -->
+<!-- COMMENTING STANDARD: every meaningful line/section is commented (see src/domain/errors.js). -->
+<html lang="en">
+  <!-- Head: charset/viewport/title + shared stylesheet. -->
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Organizer Dashboard | VibeGate</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <!-- Body: header frame + dashboard main (create/tier forms + my-events list). -->
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">VibeGate</a>
+      <div class="header-right">
+        <span class="header-tag">Build 7 · Connected app</span>
+        <span id="sessionNav" class="session-nav"></span>
+      </div>
+    </header>
+    <!-- Dashboard main: wide column (forms side by side on desktop). -->
+    <main class="home-main">
+      <h1 class="page-title">Organizer Dashboard</h1>
+      <!-- Status + error surfaces (JS-driven; error hidden until needed). -->
+      <p id="orgStatus" class="status-line" role="status"></p>
+      <p id="orgError" class="error-box" role="alert" hidden></p>
+      <!-- Two-column stage: create/tier forms left, my-events list right (stacks on mobile). -->
+      <div class="org-layout">
+        <!-- Left column: the two creation forms stacked. -->
+        <div class="org-forms">
+          <!-- Create-event card (draft first — publish comes from the list below). -->
+          <section class="panel-card">
+            <h2>Create an event</h2>
+            <form id="createEventForm" class="stack-form" novalidate>
+              <div class="field"><label for="evTitle">Title</label><input id="evTitle" name="title" type="text" placeholder="Lagos Tech Meetup" required /></div>
+              <div class="field"><label for="evCity">City</label><input id="evCity" name="city" type="text" placeholder="Lagos" required /></div>
+              <div class="field"><label for="evVenue">Venue</label><input id="evVenue" name="venue" type="text" placeholder="Landmark Centre" /></div>
+              <div class="field"><label for="evStartsAt">Date &amp; time</label><input id="evStartsAt" name="startsAt" type="datetime-local" required /></div>
+              <button class="btn btn-primary btn-block" type="submit">Create draft</button>
+            </form>
+          </section>
+          <!-- Add-tier card: pick one of YOUR events, price in naira on screen (cents at the API). -->
+          <section class="panel-card">
+            <h2>Add a ticket tier</h2>
+            <form id="addTierForm" class="stack-form" novalidate>
+              <div class="field"><label for="tierEventSelect">Event</label><select id="tierEventSelect" name="eventId"></select></div>
+              <div class="field"><label for="tierName">Tier name</label><input id="tierName" name="name" type="text" placeholder="General" required /></div>
+              <div class="field"><label for="tierPrice">Price (₦)</label><input id="tierPrice" name="price" type="number" min="0" step="0.01" placeholder="5000" required /></div>
+              <div class="field"><label for="tierCapacity">Capacity</label><input id="tierCapacity" name="capacity" type="number" min="1" step="1" placeholder="100" required /></div>
+              <button class="btn btn-primary btn-block" type="submit">Add tier</button>
+            </form>
+          </section>
+        </div>
+        <!-- Right column: your events (drafts included — only you see them here). -->
+        <section>
+          <h2 class="section-title">My events</h2>
+          <ul id="myEventsList" class="org-list"></ul>
+          <p id="myEventsEmpty" class="empty-state" hidden>You have no events yet — create your first draft on the left.</p>
+        </section>
+      </div>
+    </main>
+    <footer class="site-footer">
+      <p>VibeGate Organizer — you only ever see and change your own events (Build 7).</p>
+    </footer>
+    <!-- Dashboard behaviour (module: role guard, create/tier forms, publish toggles). -->
+    <script type="module" src="/js/pages/organizer.js"></script>
+  </body>
+</html>

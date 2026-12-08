@@ -18,8 +18,9 @@ import { createSqliteRepository } from '../src/repositories/sqlite.js';
 // createEventService — the real rules (validation/ownership-free seeding actor).
 import { createEventService } from '../src/services/eventService.js';
 
-// ORGANIZER: the seeding actor id (bare users row via the repo's ensureUser).
-const ORGANIZER = 'org-seed';
+// ORGANIZER: the seeding actor (verified-token shape {id, role} the services
+// now require; the repo ensures a bare users row for the id via ensureUser).
+const ORGANIZER = { id: 'org-seed', role: 'organizer' };
 
 // SHOWS: the seed catalogue — title/city/venue/start plus tiers (whole cents).
 // Three published shows covering free/standard/multi-tier pricing for demos.

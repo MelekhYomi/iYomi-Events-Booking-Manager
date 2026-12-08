@@ -37,3 +37,9 @@ const DEFAULT_DATABASE_PATH = fileURLToPath(new URL('../data/ticketing.db', impo
 // DATABASE_PATH: env override (tests/deployments) or the default file above.
 // Build 5: the SQLite file the server persists to, so data survives restarts.
 export const DATABASE_PATH = process.env.DATABASE_PATH || DEFAULT_DATABASE_PATH;
+
+// AUTH_SECRET: the HMAC key signing login tokens (Build 7).
+// From the environment in any real deployment (≥16 chars, see token.js).
+// MAY be undefined here: server.js then mints a random per-boot secret
+// (logins die on restart — acceptable for class demos, loud in the logs).
+export const AUTH_SECRET = process.env.AUTH_SECRET || undefined;

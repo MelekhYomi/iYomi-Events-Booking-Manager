@@ -24,11 +24,27 @@ function copy(record) {
 // Maps keyed by each record's natural identity: events/tiers by id,
 // bookings by REFERENCE (the O(1) door/API lookup key from Build 1).
 export function createMemoryRepository() {
+  const users = new Map(); // userId -> user record (Build 7 accounts; bare rows are SQL-only in sqlite.js).
   const events = new Map(); // eventId -> event record.
   const tiers = new Map(); // tierId -> tier record.
   const bookings = new Map(); // reference -> booking record (reference IS the key: lookups never scan).
 
   return { // The repository interface — repositories/sqlite.js (Build 5) mirrors every method name below.
+    // --- Users (Build 7 accounts) ----------------------------------------------
+    async insertUser(user) { // Store a NEW account (passwordHash already hashed by authService — repos never see raw passwords).
+      if (user.email && [...users.values()].some((existing) => existing.email === user.email)) { // Email uniqueness guard (authService pre-checks for the friendly EMAIL_TAKEN; this is the race backstop, sqlite UNIQUE parity).
+        throw new Error('UNIQUE constraint failed: users.email'); // Message mirrors SQLite's so authService's catch recognises both stores.
+      } // End of uniqueness guard.
+      users.set(user.id, copy(user)); // Key by id, store a copy.
+      return copy(user); // Return a copy (hash included — internal record; services strip it publicly).
+    }, // End of insertUser.
+    async findUserByEmail(email) { // Fetch one account by email (undefined on miss; bare NULL-email rows never match a string).
+      return copy([...users.values()].find((user) => user.email === email)); // Linear scan is fine at class scale (sqlite uses its UNIQUE index).
+    }, // End of findUserByEmail.
+    async findUserById(id) { // Fetch one account by id (undefined on miss).
+      return copy(users.get(id)); // Map.get + copy.
+    }, // End of findUserById.
+
     // --- Events -------------------------------------------------------------
     async insertEvent(event) { // Store a NEW event record.
       events.set(event.id, copy(event)); // Key by id; store a COPY (later caller edits cannot leak in).

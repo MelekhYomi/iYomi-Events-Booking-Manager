@@ -64,9 +64,11 @@ const STATUS_BY_CODE = {
   VALIDATION: 400, // Bad input values (missing/fractional/out-of-range fields).
   INVALID_JSON: 400, // Body claimed JSON but did not parse.
   INVALID_PATH: 400, // Malformed percent-encoding in the URL path.
-  UNAUTHENTICATED: 401, // No x-user-id identity supplied (Build 4 codes join the map here).
+  UNAUTHENTICATED: 401, // No/invalid token identity (Build 4 x-user-id retired in Build 7).
+  INVALID_CREDENTIALS: 401, // Login failed (unknown email OR wrong password — same message, Build 7).
   PAYMENT_DECLINED: 402, // Mock gateway declined the card; booking stays pending (Build 4).
-  FORBIDDEN: 403, // Authenticated, but not yours: not your event/booking (Build 4).
+  FORBIDDEN: 403, // Authenticated, but not yours/wrong role: not your event, or role gate failed (Builds 4/7).
+  EMAIL_TAKEN: 409, // Signup with an already-registered email (Build 7).
   NOT_FOUND: 404, // No such event/tier/booking/route/file.
   INVALID_TRANSITION: 409, // Booking state machine refused the move (Build 3's new code).
   SOLD_OUT: 409, // Capacity rule refused the booking (Build 1 code, wired now for Build 4).

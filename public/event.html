@@ -18,7 +18,10 @@
     <!-- Site header: identical to home (brand home link + build pill) for a coherent app frame. -->
     <header class="site-header">
       <a class="brand" href="/">VibeGate</a>
-      <span class="header-tag">Build 6 · Mock data preview</span>
+      <div class="header-right">
+        <span class="header-tag">Build 7 · Connected app</span>
+        <span id="sessionNav" class="session-nav"></span>
+      </div>
     </header>
     <!-- Event main: pages/event.js renders hero + tiers + booking panel into #page (loading/error states too). -->
     <main class="event-main">
@@ -29,7 +32,7 @@
     </main>
     <!-- Footer: build context (same honesty note as home). -->
     <footer class="site-footer">
-      <p>VibeGate frontend preview — checkout runs on mock data in Build 6; the real API connects in Build 7. No real payment is taken.</p>
+      <p>VibeGate — checkout runs on the real API with mock payment tokens (Build 7). No real payment is taken.</p>
     </footer>
     <!-- Event page behaviour (module: reads ?id= from the URL, renders tiers + checkout). -->
     <script type="module" src="/js/pages/event.js"></script>

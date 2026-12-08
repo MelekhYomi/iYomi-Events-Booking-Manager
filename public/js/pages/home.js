@@ -13,7 +13,7 @@
 import * as api from '../api.js';
 
 // el/clear/mergeSort/formatMoney/formatDate/formatDayMonth — DOM + formatting utils.
-import { clear, el, formatDate, formatDayMonth, formatMoney, mergeSort } from '../ui.js';
+import { clear, el, formatDate, formatDayMonth, formatMoney, initSessionNav, mergeSort } from '../ui.js';
 
 // --- Static DOM handles (the skeleton lives in index.html) ---------------------
 const form = document.querySelector('#filters'); // The filters form (submit = search).
@@ -122,6 +122,7 @@ clearButton.addEventListener('click', () => { // Empty-state reset...
   load(); // ...and reload the full list.
 }); // End of clear wiring.
 
-// --- Boot: cities/stats first (select needs options), then the first list --------------
+// --- Boot: session nav, then cities/stats, then the first list -------------------------
+initSessionNav(document.querySelector('#sessionNav')); // Header auth state (Login vs account links).
 await fillCities(); // Populate <select> + hero stats (top-level await in a module).
 load(); // Initial render with default filters (not awaited: fire-and-render).

@@ -10,8 +10,8 @@
 // an ARGUMENT (never imports one), so Build 5 swaps memory->SQLite without
 // touching a line here. Validation/search/sorting rules are REUSED from
 // src/domain (validation.js, eventSearch.js) — copied nowhere.
-// Until Build 7 (login), the caller identifies itself with an x-user-id
-// header, which routes pass in as `actorId`.
+// From Build 7, routes pass the VERIFIED token actor ({id, role, email})
+// from guards.js — services receive `actor` objects, never raw headers.
 // =============================================================================
 
 // DomainError — service refusals carry codes the shell maps to HTTP statuses.
@@ -26,14 +26,16 @@ import { newId } from '../domain/ids.js';
 // requireDate / requireText / requireWholeNumber — the shared field rules (Build 2 extraction).
 import { requireDate, requireText, requireWholeNumber } from '../domain/validation.js';
 
-// requireActor(actorId): the caller must have identified itself (Build 4: an
-// x-user-id header; from Build 7, a verified token's user id). Returns the
-// TRIMMED actor id everyone downstream trusts. Missing/blank -> UNAUTHENTICATED.
-export function requireActor(actorId) {
-  if (typeof actorId !== 'string' || actorId.trim() === '') { // No header, non-string header, or whitespace-only: there is no "who".
-    throw new DomainError('UNAUTHENTICATED', 'x-user-id header is required'); // 401 via the shell's map — checked before ANY data access.
+// requireActor(actor): normalise/validate a VERIFIED token actor (guards.js
+// output: {id, role, email}). Routes authenticate via guards; this is the
+// service-level belt-and-braces for direct callers (seed/tests). A bare
+// string is NOT accepted any more (Build 4's x-user-id contract is retired:
+// identity now comes only from a verified token). Returns {id, role, email}.
+export function requireActor(actor) {
+  if (!actor || typeof actor !== 'object' || typeof actor.id !== 'string' || actor.id.trim() === '') { // No actor object, or no usable subject id: there is no "who".
+    throw new DomainError('UNAUTHENTICATED', 'Log in first'); // 401 via the shell's map — checked before ANY data access.
   } // End of the identity guard.
-  return actorId.trim(); // The canonical actor id (whitespace never creates a second identity).
+  return { id: actor.id.trim(), role: actor.role, email: actor.email }; // Canonical actor (id trimmed; role/email carried for guards/services).
 } // End of requireActor().
 
 // requireObject(input): a request body must be a JSON object (not an array,
@@ -64,19 +66,19 @@ export function createEventService({ repository }) {
     return event; // The stored record (a copy — safe to spread/update from).
   } // End of getEventRecord().
 
-  // getOwnEvent(actorId, eventId): fetch-or-404, then ownership-or-403.
-  async function getOwnEvent(actorId, eventId) {
+  // getOwnEvent(actor, eventId): fetch-or-404, then ownership-or-403.
+  async function getOwnEvent(actor, eventId) {
     const event = await getEventRecord(eventId); // Existence first (404)...
-    if (event.organizerId !== actorId) { // ...then ownership: somebody else's event cannot be changed by you.
+    if (event.organizerId !== actor.id) { // ...then ownership: somebody else's event cannot be changed by you (FORBIDDEN — organizer rule, Build 7).
       throw new DomainError('FORBIDDEN', 'Only the organizer of this event can change it'); // 403 — you may know it exists; you still may not touch it.
     } // End of ownership guard.
     return event; // Your event record.
   } // End of getOwnEvent().
 
   return { // The service interface routes call (every method async: repository I/O is async).
-    // createEvent(actorId, input): create a DRAFT owned by the caller (S02 through the API).
-    async createEvent(actorId, input) {
-      const organizerId = requireActor(actorId); // Identity first: anonymous creation is impossible (401).
+    // createEvent(actor, input): create a DRAFT owned by the caller (S02 through the API).
+    async createEvent(actor, input) {
+      const organizerId = requireActor(actor).id; // Identity first: anonymous creation is impossible (401).
       const { title, city, venue, startsAt } = requireObject(input); // Body shape next; ONLY these four fields are read — client-supplied id/status/organizerId are ignored (no mass assignment).
       const event = { // The draft record, each field validated by the shared domain rules as it is built...
         id: newId(), // ...server-minted id (never client-supplied)...
@@ -90,11 +92,11 @@ export function createEventService({ repository }) {
       return withTiers(repository, await repository.insertEvent(event)); // Persist, then return the API view (summary + tiers: []).
     }, // End of createEvent.
 
-    // addTier(actorId, eventId, input): add a tier to YOUR event (S03 through the API).
-    async addTier(actorId, eventId, input) {
-      const organizerId = requireActor(actorId); // Identity (401)...
+    // addTier(actor, eventId, input): add a tier to YOUR event (S03 through the API).
+    async addTier(actor, eventId, input) {
+      const actorUser = requireActor(actor); // Identity (401)...
       const { name, priceCents, capacity } = requireObject(input); // ...body shape (400)...
-      await getOwnEvent(organizerId, eventId); // ...existence (404) + ownership (403) BEFORE any field validation, so strangers learn nothing about the event's internals.
+      await getOwnEvent(actorUser, eventId); // ...existence (404) + ownership (403) BEFORE any field validation, so strangers learn nothing about the event's internals.
       const tier = { // The tier record, fields validated by the shared rules...
         id: newId(), // ...server-minted id...
         eventId, // ...pointing at the path's event (never a body-supplied eventId)...
@@ -107,9 +109,9 @@ export function createEventService({ repository }) {
       return { ...saved, seatsLeft: saved.capacity - saved.sold }; // API tier view: the record + derived seatsLeft (== capacity at birth).
     }, // End of addTier.
 
-    // publishEvent(actorId, eventId): draft -> published (S04 through the API).
-    async publishEvent(actorId, eventId) {
-      const event = await getOwnEvent(requireActor(actorId), eventId); // Identity + existence + ownership, in that order.
+    // publishEvent(actor, eventId): draft -> published (S04 through the API).
+    async publishEvent(actor, eventId) {
+      const event = await getOwnEvent(requireActor(actor), eventId); // Identity + existence + ownership, in that order.
       const tiers = await repository.listTiersForEvent(eventId); // What is there to sell?
       if (tiers.length === 0) { // Nothing sellable yet...
         throw new DomainError('INVALID_STATE', 'Add at least one ticket tier before publishing'); // ...refuse (409): an empty public listing helps nobody (same rule as domain Build 2).
@@ -117,21 +119,29 @@ export function createEventService({ repository }) {
       return withTiers(repository, await repository.updateEvent({ ...event, status: 'published' })); // Flip status, persist, return the public-shaped view (idempotent: republishing just re-sets 'published').
     }, // End of publishEvent.
 
-    // unpublishEvent(actorId, eventId): published -> draft (S04 through the API).
-    async unpublishEvent(actorId, eventId) {
-      const event = await getOwnEvent(requireActor(actorId), eventId); // Identity + existence + ownership.
+    // unpublishEvent(actor, eventId): published -> draft (S04 through the API).
+    async unpublishEvent(actor, eventId) {
+      const event = await getOwnEvent(requireActor(actor), eventId); // Identity + existence + ownership.
       return withTiers(repository, await repository.updateEvent({ ...event, status: 'draft' })); // Back to draft (idempotent for an already-draft event, as in domain).
     }, // End of unpublishEvent.
 
-    // getEvent(actorId, eventId): read one event. Published = anyone; draft = ONLY its organizer
+    // getEvent(actor, eventId): read one event. Published = anyone; draft = ONLY its organizer
     // (to everyone else a draft does not exist — NOT_FOUND, not FORBIDDEN, so drafts leak nothing).
-    async getEvent(actorId, eventId) {
+    // `actor` may be null (anonymous via optionalUser).
+    async getEvent(actor, eventId) {
       const event = await getEventRecord(eventId); // Existence (404)...
-      if (event.status !== 'published' && event.organizerId !== actorId) { // ...draft + not-owner (actorId may be undefined for anonymous reads)...
+      if (event.status !== 'published' && event.organizerId !== actor?.id) { // ...draft + not-owner (actor may be null for anonymous reads)...
         throw new DomainError('NOT_FOUND', 'Event not found'); // ...indistinguishable from "no such event" — by design.
       } // End of draft-hiding guard.
       return withTiers(repository, event); // The API view (tiers incl. seatsLeft per tier).
     }, // End of getEvent.
+
+    // listOwnEvents(actor): the organizer's OWN events, drafts included (dashboard feed).
+    async listOwnEvents(actor) {
+      const organizerId = requireActor(actor).id; // Identity (401) — your dashboard is yours only.
+      const mine = await repository.listEventsByOrganizer(organizerId); // Owned events in creation order (drafts visible to their owner here, unlike the public list).
+      return Promise.all(mine.map((event) => withTiers(repository, event))); // API views (summary + tiers) for each.
+    }, // End of listOwnEvents.
 
     // searchPublishedEvents(criteria, sortBy): the public list, searched (S05 through the API).
     // criteria fields arrive pre-typed by routes (numbers/booleans converted there);

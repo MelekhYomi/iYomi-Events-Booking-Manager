@@ -1,35 +1,32 @@
 // =============================================================================
-// VibeGate · src/http/routes.js · Build 4 — REST endpoints (translation only)
+// VibeGate · src/http/routes.js · Build 7 — REST endpoints (translation + guards)
 // -----------------------------------------------------------------------------
 // COMMENTING STANDARD: every meaningful line says what it does, what it
 // represents, and WHY it is written that way (see src/domain/errors.js).
 //
-// This file's job: map HTTP <-> service calls, NOTHING more. Each handler
-// reads the actor header / params / query / body, calls ONE service method,
-// and wraps the result as {status, body}. No business rules live here (the
-// architecture doc forbids it): validation, ownership, capacity and state
-// decisions are all in domain/services. Until Build 7 (login), the caller
-// identifies itself with the x-user-id header — routes pass it through as
-// actorId (undefined when absent; services decide UNAUTHENTICATED).
+// This file's job: map HTTP <-> service calls, apply ROLE guards, nothing
+// more. No business rules live here: validation/ownership/capacity/state
+// decisions are services+domain. Build 7 changes identity ONLY: the
+// x-user-id header is retired — routes now verify the Bearer token via
+// guards.js (requireUser/requireRole/optionalUser) and pass the resulting
+// actor {id, role} to services. Role gates live here (HTTP edge); ownership
+// ("is it yours?") lives in services, as the architecture doc prescribes.
 // =============================================================================
 
-// actorOf(request): extract the caller's claimed identity, or undefined.
-// Node lower-cases header names; the value is a string when present.
-function actorOf(request) {
-  return request.headers['x-user-id']; // May be undefined — services' requireActor turns absence into UNAUTHENTICATED where identity is mandatory.
-} // End of actorOf().
+// createGuards — token verification + role gates (guards.js).
+import { createGuards } from './guards.js';
 
-// toNumber(value): query strings are text — convert the numeric field.
+// toNumber(value): query strings are text — convert numeric fields.
 // ''/absent -> undefined (no filter); anything else -> Number(value),
 // INCLUDING NaN/fractions, which the domain then rejects as VALIDATION
 // (routes translate types; domain judges validity — one home for the rules).
 function toNumber(value) {
-  return value === undefined || value === '' ? undefined : Number(value); // Number('abc')=NaN and Number('10.5')=10.5 flow to filterEvents' VALIDATION — deliberate.
+  return value === undefined || value === '' ? undefined : Number(value); // Number('abc')=NaN flows to filterEvents' VALIDATION — deliberate.
 } // End of toNumber().
 
 // searchCriteria(query): shape the raw query object into filter criteria.
-// onlyAvailable accepts 'true'/'1' as on (the two spellings clients use);
-// everything else is off — precisely, so ?onlyAvailable=yes does not surprise.
+// onlyAvailable accepts 'true'/'1' as on; everything else is off — precisely,
+// so ?onlyAvailable=yes does not surprise.
 function searchCriteria(query) {
   return { // The criteria object eventService.searchPublishedEvents expects...
     q: query.q, // ...text needle (undefined when absent)...
@@ -41,56 +38,76 @@ function searchCriteria(query) {
   }; // End of criteria object.
 } // End of searchCriteria().
 
-// registerApiRoutes(router, { eventService, bookingService }): attach every
-// Build 4 endpoint to the router. Returns the router (chainable wiring).
-export function registerApiRoutes(router, { eventService, bookingService }) {
-  // --- Events (S02–S05 through the API) --------------------------------------
-  router.post('/api/events', async ({ request, body }) => ({ // CREATE EVENT (organizer): 201 + the draft.
-    status: 201, // Created -> 201 (a new resource now exists).
-    body: await eventService.createEvent(actorOf(request), body), // Service decides identity/validation/ownership-of-record.
-  })); // End of POST /api/events.
-  router.get('/api/events', async ({ query }) => ({ // SEARCH published events (anyone, drafts hidden by the service).
-    status: 200, // Read -> 200.
-    body: { events: await eventService.searchPublishedEvents(searchCriteria(query), query.sort || 'date') }, // {events:[...]} envelope; sort defaults to 'date' in the service/domain too.
-  })); // End of GET /api/events.
-  router.get('/api/events/:id', async ({ request, params }) => ({ // VIEW one event (published: anyone; draft: organizer only — service decides).
-    status: 200, // Read -> 200.
-    body: await eventService.getEvent(actorOf(request), params.id), // Actor may be undefined (anonymous) — drafts then 404 in the service.
-  })); // End of GET /api/events/:id.
-  router.post('/api/events/:id/tiers', async ({ request, params, body }) => ({ // ADD TIER (organizer-owner): 201 + tier.
-    status: 201, // Created -> 201.
-    body: await eventService.addTier(actorOf(request), params.id, body), // Ownership + field rules in the service.
-  })); // End of POST /api/events/:id/tiers.
-  router.post('/api/events/:id/publish', async ({ request, params }) => ({ // PUBLISH (S04): draft -> public.
-    status: 200, // State change on an existing resource -> 200.
-    body: await eventService.publishEvent(actorOf(request), params.id), // No-tiers -> INVALID_STATE in the service.
-  })); // End of POST /api/events/:id/publish.
-  router.post('/api/events/:id/unpublish', async ({ request, params }) => ({ // UNPUBLISH (S04): public -> draft.
-    status: 200, // State change -> 200.
-    body: await eventService.unpublishEvent(actorOf(request), params.id), // Idempotent in the service.
-  })); // End of POST /api/events/:id/unpublish.
+// registerApiRoutes(router, {eventService, bookingService, authService, authSecret, now}):
+// attach every endpoint + its guard to the router. Returns the router.
+export function registerApiRoutes(router, { eventService, bookingService, authService, authSecret, now }) {
+  const { optionalUser, requireUser, requireRole } = createGuards({ authSecret, now }); // Guard trio bound to this server's secret/clock (now may be undefined -> guards default Date.now).
 
-  // --- Bookings (S06–S07 through the API) --------------------------------------
-  router.post('/api/bookings', async ({ request, body }) => ({ // BOOK tickets: 201 + pending booking.
+  // --- Accounts (S01): anyone may attempt signup/login; me needs a token ------
+  router.post('/api/auth/signup', async ({ body }) => ({ // SIGN UP: create account + token.
     status: 201, // Created -> 201.
-    body: await bookingService.book(actorOf(request), body), // Capacity/state rules in the service (+domain).
+    body: await authService.signup(body), // {token, user} — validation/hashing/duplicates in the service.
+  })); // End of POST /api/auth/signup.
+  router.post('/api/auth/login', async ({ body }) => ({ // LOG IN: verify + token.
+    status: 200, // Authenticated (nothing created) -> 200.
+    body: await authService.login(body), // Uniform INVALID_CREDENTIALS on any failure (service).
+  })); // End of POST /api/auth/login.
+  router.get('/api/auth/me', async ({ request }) => ({ // WHO AM I: token -> public profile.
+    status: 200, // Read -> 200.
+    body: { user: await authService.me(requireUser(request).id) }, // Guard authenticates; service resolves the profile (hash never leaves).
+  })); // End of GET /api/auth/me.
+
+  // --- Events (S02–S05): organizers write (role-gated), everyone reads ----------
+  router.post('/api/events', async ({ request, body }) => ({ // CREATE EVENT (organizer): 201 + draft.
+    status: 201, // Created.
+    body: await eventService.createEvent(requireRole(request, 'organizer'), body), // Role gate here; ownership-of-record + validation in service.
+  })); // End of POST /api/events.
+  router.get('/api/events', async ({ query }) => ({ // SEARCH published events (public — no guard, drafts excluded in service).
+    status: 200, // Read.
+    body: { events: await eventService.searchPublishedEvents(searchCriteria(query), query.sort || 'date') }, // {events:[...]} envelope.
+  })); // End of GET /api/events.
+  router.get('/api/my/events', async ({ request }) => ({ // MY EVENTS (organizer): drafts included (dashboard feed).
+    status: 200, // Read.
+    body: { events: await eventService.listOwnEvents(requireRole(request, 'organizer')) }, // {events:[...]} — registered BEFORE /:id so 'my' is never captured as an id (registration order matters; segments differ anyway: 3 vs 3? /api/my/events vs /api/events/:id differ at segment 2 — safe either way, explicit first).
+  })); // End of GET /api/my/events.
+  router.get('/api/events/:id', async ({ request, params }) => ({ // VIEW one event (published: anyone; draft: organizer only — service decides).
+    status: 200, // Read.
+    body: await eventService.getEvent(optionalUser(request), params.id), // Optional actor (null when anonymous; INVALID token still 401s via optionalUser).
+  })); // End of GET /api/events/:id.
+  router.post('/api/events/:id/tiers', async ({ request, params, body }) => ({ // ADD TIER (organizer-owner): 201.
+    status: 201, // Created.
+    body: await eventService.addTier(requireRole(request, 'organizer'), params.id, body), // Role here; ownership+fields in service.
+  })); // End of POST tiers.
+  router.post('/api/events/:id/publish', async ({ request, params }) => ({ // PUBLISH (S04).
+    status: 200, // State change.
+    body: await eventService.publishEvent(requireRole(request, 'organizer'), params.id), // No-tiers INVALID_STATE in service.
+  })); // End of POST publish.
+  router.post('/api/events/:id/unpublish', async ({ request, params }) => ({ // UNPUBLISH (S04).
+    status: 200, // State change.
+    body: await eventService.unpublishEvent(requireRole(request, 'organizer'), params.id), // Idempotent in service.
+  })); // End of POST unpublish.
+
+  // --- Bookings (S06–S07, S13): attendees only, and only their own -------------------
+  router.post('/api/bookings', async ({ request, body }) => ({ // BOOK tickets (attendee): 201 pending.
+    status: 201, // Created.
+    body: await bookingService.book(requireRole(request, 'attendee'), body), // Organizer/staff booking -> 403 at this gate.
   })); // End of POST /api/bookings.
-  router.get('/api/bookings', async ({ request }) => ({ // MY bookings (own only, newest first, enriched).
-    status: 200, // Read -> 200.
-    body: { bookings: await bookingService.listMine(actorOf(request)) }, // {bookings:[...]} envelope, mirroring the events list.
+  router.get('/api/bookings', async ({ request }) => ({ // MY BOOKINGS (attendee): own only, newest first.
+    status: 200, // Read.
+    body: { bookings: await bookingService.listMine(requireRole(request, 'attendee')) }, // S13 list privacy (repository-filtered).
   })); // End of GET /api/bookings.
-  router.get('/api/bookings/:reference', async ({ request, params }) => ({ // VIEW one booking by reference (owner only).
-    status: 200, // Read -> 200.
-    body: await bookingService.getBooking(actorOf(request), params.reference), // 404 unknown / 403 not-yours decided in the service.
-  })); // End of GET /api/bookings/:reference.
+  router.get('/api/bookings/:reference', async ({ request, params }) => ({ // VIEW own booking (other people's -> 404 in service).
+    status: 200, // Read.
+    body: await bookingService.getBooking(requireRole(request, 'attendee'), params.reference), // Privacy rule in service getOwnBooking.
+  })); // End of GET booking.
   router.post('/api/bookings/:reference/pay', async ({ request, params, body }) => ({ // PAY (mock): pending -> paid.
-    status: 200, // State change -> 200 (declined -> 402 from the shell's code map, booking stays pending).
-    body: await bookingService.pay(actorOf(request), params.reference, body), // State machine + gateway in the service.
-  })); // End of POST /api/bookings/:reference/pay.
-  router.post('/api/bookings/:reference/cancel', async ({ request, params }) => ({ // CANCEL unpaid: pending -> cancelled, seats released.
-    status: 200, // State change -> 200 (paid -> 409 INVALID_STATE until Build 8 refunds).
-    body: await bookingService.cancel(actorOf(request), params.reference), // Release-exactly-once enforced in the service.
-  })); // End of POST /api/bookings/:reference/cancel.
+    status: 200, // State change (declined -> 402 via shell map).
+    body: await bookingService.pay(requireRole(request, 'attendee'), params.reference, body), // Machine + gateway in service.
+  })); // End of POST pay.
+  router.post('/api/bookings/:reference/cancel', async ({ request, params }) => ({ // CANCEL unpaid (attendee-owner).
+    status: 200, // State change (paid -> 409 INVALID_STATE until Build 8 refunds).
+    body: await bookingService.cancel(requireRole(request, 'attendee'), params.reference), // Release-exactly-once in service.
+  })); // End of POST cancel.
 
   return router; // Hand the wired router back (server.js passes it to the shell).
 } // End of registerApiRoutes().

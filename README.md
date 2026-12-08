@@ -26,7 +26,27 @@ The design system lands with the frontend in Build 6
 (`public/css/styles.css`); the terminal demo already speaks in the
 VibeGate voice.
 
-## Status: Builds 1–6 — … REST API on SQLite, frontend on mock data
+## Status: Builds 1–7 — … frontend connected to the real API (auth + roles)
+
+### Build 7 — try it (sign up → publish → book → My Tickets)
+
+```bash
+npm start                 # http://localhost:3000 — Log in (top right) to begin
+npm test                  # 111 tests incl. auth (signup/login/tokens/roles/privacy) + frontend-api seam
+```
+
+The connected flow (all verified in the browser): **Sign up** as an
+*organizer* → land on the **Dashboard** → create a draft → add tiers →
+**Publish** (now on the public home list) → Log out → **Sign up** as an
+*attendee* → open the event → book → pay with a test card (`4242…` pays,
+`4000…0002` declines-and-retries) → **My Tickets** shows the paid booking
+under your account — and only yours. Security shape: passwords scrypt-hashed
+(never stored/returned), HS256 tokens (8h, alg-pinned, tamper/expiry
+refused), role gates server-side (403 wrong role), booking privacy as 404s
+(others' bookings don't exist to you), login failures uniform (no account
+oracle). Set `AUTH_SECRET` in real deployments (boot warns when unset).
+The frontend's one-file swap is done: `public/js/api.js` now `fetch`es the
+real API with your Bearer token; pages never changed their contract.
 
 ### Build 6 — try it (the website, on mock data)
 
@@ -208,7 +228,7 @@ store keeps a `bookingsByReference` Map beside the booking list.
 | 4 | Working REST API (in memory) (S02–S07) | ✅ done — `npm run demo:build4` / `docs/api-examples.md` |
 | 5 | SQLite and the overselling fix (S08) | ✅ done — `npm run oversell` (1 winner / 49 SOLD_OUT) |
 | 6 | Frontend on mock data (S05–S07) | ✅ done — `npm start` (browse → book → mock pay in browser) |
-| 7 | Login, roles and a connected app (S01, S13, S02–S04) | ⏳ |
+| 7 | Login, roles and a connected app (S01, S13, S02–S04) | ✅ done — sign up → publish → book/pay → My Tickets (browser-verified) |
 | 8 | Refunds, waitlist, expiry, real test suite (S09–S12) | ⏳ |
 | 9 | QR check-in, CI, security, demo-ready (S14–S16) | ⏳ |
 

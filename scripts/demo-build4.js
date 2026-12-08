@@ -31,7 +31,7 @@ function close(server) {
 } // End of close().
 
 // --- Boot the real server ------------------------------------------------------------
-const server = createVibeGateServer({ repository: createMemoryRepository() }); // Full stack on an ephemeral memory repo (re-runnable story).
+const server = createVibeGateServer({ repository: createMemoryRepository(), authSecret: 'demo-auth-secret-16chars' }); // Full stack on an ephemeral memory repo (re-runnable story); Build 7: token auth.
 const base = `http://127.0.0.1:${await listen(server)}`; // Ephemeral base URL for all fetch steps.
 let failures = 0; // Failure count driving the exit code.
 const check = (label, ok, detail = '') => { // Record one story beat's verdict.
@@ -39,10 +39,22 @@ const check = (label, ok, detail = '') => { // Record one story beat's verdict.
   if (!ok) failures += 1; // Failures must reach the exit code.
 }; // End of check().
 
+// TOKENS: demo identity key -> signed token from signup (Build 7 contract:
+// identity is a verified Bearer token; x-user-id no longer works).
+const TOKENS = {}; // Filled by signupUser() before the story steps run.
+
+// signupUser(key, email, role): register one demo account; store its token.
+async function signupUser(key, email, role) {
+  const response = await fetch(`${base}/api/auth/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: key, email, password: 'password123', role }) }); // Real signup endpoint (scrypt hash + token issued).
+  const data = await response.json(); // {token, user} on 201...
+  TOKENS[key] = data.token; // ...remembered for call()'s Bearer mapping.
+  return response.status; // Status for the signup check line.
+} // End of signupUser().
+
 // call(method, path, {user, body}): one API request -> {status, data}.
 async function call(method, path, { user, body } = {}) {
   const headers = {}; // Headers for this call.
-  if (user !== undefined) headers['x-user-id'] = user; // Identity (Build 4 pre-login contract).
+  if (user !== undefined) headers.authorization = `Bearer ${TOKENS[user]}`; // Verified-token identity (Build 7).
   if (body !== undefined) headers['content-type'] = 'application/json'; // JSON marker for bodies.
   const response = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }); // Real HTTP to the listening server.
   const text = await response.text(); // Whole body as text first...
@@ -51,6 +63,14 @@ async function call(method, path, { user, body } = {}) {
 
 console.log(`🎟️  VibeGate — Build 4 API walkthrough at ${base}\n`); // Announce the ephemeral server.
 try { // The story; finally closes the server whatever happens.
+  // 0) Sign up the cast (Build 7 identity) ------------------------------------------------
+  const signupStatuses = []; // Signup statuses collected for one summary check.
+  signupStatuses.push(await signupUser('org-demo', 'org-demo@test.dev', 'organizer')); // Organizer account...
+  signupStatuses.push(await signupUser('ada', 'ada@test.dev', 'attendee')); // ...Ada...
+  signupStatuses.push(await signupUser('bayo', 'bayo@test.dev', 'attendee')); // ...Bayo...
+  signupStatuses.push(await signupUser('cy', 'cy@test.dev', 'attendee')); // ...and Cy.
+  check('Signups issue tokens (201 ×4)', signupStatuses.every((status) => status === 201), signupStatuses.join('/')); // Identities ready (tokens stored).
+
   // 1) Organizer creates the event (draft) -------------------------------------------
   const created = await call('POST', '/api/events', { user: 'org-demo', body: { title: 'Lagos Tech Meetup', city: 'Lagos', venue: 'Landmark Centre', startsAt: '2026-12-05T17:00:00Z' } }); // S02 via API.
   check('POST /api/events -> 201 draft', created.status === 201 && created.data.status === 'draft', `id ${created.data.id}`); // Draft at birth, id minted.
@@ -98,7 +118,7 @@ try { // The story; finally closes the server whatever happens.
   const cancelPaid = await call('POST', `/api/bookings/${adaBooking.data.reference}/cancel`, { user: 'ada' }); // Ada (paid) tries to cancel...
   const strangerRead = await call('GET', `/api/bookings/${adaBooking.data.reference}`, { user: 'bayo' }); // Bayo reads Ada's booking...
   const anonymous = await call('GET', `/api/bookings/${adaBooking.data.reference}`); // No identity at all...
-  check('Paid cancel -> 409 INVALID_STATE; stranger read -> 403; anonymous -> 401', cancelPaid.status === 409 && cancelPaid.data.error?.code === 'INVALID_STATE' && strangerRead.status === 403 && anonymous.status === 401); // Build 4 ownership contract in one beat.
+  check('Paid cancel -> 409 INVALID_STATE; stranger read -> 404 (hidden); anonymous -> 401', cancelPaid.status === 409 && cancelPaid.data.error?.code === 'INVALID_STATE' && strangerRead.status === 404 && anonymous.status === 401); // Build 7 ownership contract in one beat (privacy 404).
 } finally { // Always shut the demo server down...
   await close(server); // ...so the script exits promptly (no hanging listener).
 } // End of try/finally.

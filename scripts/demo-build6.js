@@ -1,5 +1,5 @@
 // =============================================================================
-// VibeGate · scripts/demo-build6.js · Build 6 showcase — pages served + seam check
+// VibeGate · scripts/demo-build6.js · Build 6 showcase (updated Build 7) — pages served + seam check
 // -----------------------------------------------------------------------------
 // COMMENTING STANDARD: every meaningful line says what it does, what it
 // represents, and WHY it is written that way (see src/domain/errors.js).
@@ -7,7 +7,7 @@
 // It starts the real server ephemerally and checks the frontend is SERVED
 // correctly (pages + modules + CSS with right types/content), plus the
 // Build 6 architecture rule by source inspection: pages never fetch() and
-// api.js is still the mock (Build 7 swaps that one file to fetch). The
+// api.js is the real fetch seam since Build 7 (the one-file swap). The
 // interactive flows (sold-out, decline-retry, countdown) are verified in
 // the browser + test/mockApi.test.js — see README Build 6.
 // =============================================================================
@@ -50,7 +50,7 @@ try { // The page/asset sequence (finally below closes the server).
   const css = await fetch(`${base}/css/styles.css`); // Stylesheet...
   const cssText = await css.text(); // ...body...
   check('GET /css/styles.css -> text/css with VibeGate tokens', css.status === 200 && (css.headers.get('content-type') ?? '').includes('text/css') && cssText.includes('--coral'), `status ${css.status}`); // Type + token evidence.
-  for (const asset of ['/js/ui.js', '/js/mockData.js', '/js/api.js', '/js/pages/home.js', '/js/pages/event.js']) { // Every frontend module...
+  for (const asset of ['/js/ui.js', '/js/session.js', '/js/api.js', '/js/pages/home.js', '/js/pages/event.js', '/js/pages/login.js', '/js/pages/tickets.js', '/js/pages/organizer.js']) { // Every frontend module (Build 7 set)...
     const res = await fetch(`${base}${asset}`); // ...is served...
     check(`GET ${asset} -> 200 JavaScript`, res.status === 200 && (res.headers.get('content-type') ?? '').includes('javascript'), `status ${res.status}`); // ...with a JS content type (module scripts need it).
     await res.text(); // Drain the body (clean connections for the close below).
@@ -58,8 +58,8 @@ try { // The page/asset sequence (finally below closes the server).
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'); // Source reader rooted at the repo (script lives in scripts/).
   const codeOnly = (path) => read(path).split('\n').map((line) => line.split('//')[0]).join('\n'); // Strip // comments before token checks (comments LEGITIMATELY mention fetch(/innerHTML while explaining the rules — checking raw text would false-fail on the documentation itself).
   check('pages never fetch() directly (api seam holds)', !codeOnly('public/js/pages/home.js').includes('fetch(') && !codeOnly('public/js/pages/event.js').includes('fetch('), 'home.js + event.js clean'); // The Build 7 swap stays one file.
-  check('api.js is still the MOCK in Build 6 (no fetch yet)', codeOnly('public/js/api.js').includes('mockEvents') && !codeOnly('public/js/api.js').includes('fetch('), 'Build 7 will switch this file'); // Honest stage marker.
-  check('no innerHTML anywhere in public/js (text-only rendering)', !['public/js/ui.js', 'public/js/api.js', 'public/js/pages/home.js', 'public/js/pages/event.js'].some((path) => codeOnly(path).includes('innerHTML')), 'all data via textContent/el()'); // XSS-by-construction, verified on code (comments may name the banned API while explaining why).
+  check('api.js is the real fetch seam (Build 7, mock retired)', codeOnly('public/js/api.js').includes('fetch(') && codeOnly('public/js/api.js').includes('Bearer') && !codeOnly('public/js/api.js').includes('mockEvents'), 'pages unchanged, one-file swap'); // The Build 6->7 seam, verified in source.
+  check('no innerHTML anywhere in public/js (text-only rendering)', !['public/js/ui.js', 'public/js/session.js', 'public/js/api.js', 'public/js/pages/home.js', 'public/js/pages/event.js', 'public/js/pages/login.js', 'public/js/pages/tickets.js', 'public/js/pages/organizer.js'].some((path) => codeOnly(path).includes('innerHTML')), 'all data via textContent/el()'); // XSS-by-construction, verified on code (comments may name the banned API while explaining why).
 } finally { // Always shut down...
   await close(server); // ...cleanly.
 } // End of try/finally.
