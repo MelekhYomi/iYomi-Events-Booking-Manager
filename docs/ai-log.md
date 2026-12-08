@@ -1,7 +1,60 @@
-# AI log
+# AI log — VibeGate
 
-Every time you give an AI tool a significant prompt, add an entry. Three lines each.
-"Nothing was wrong" is allowed, but it is rarely true. Your instructor will read this.
+Every time an AI tool is given a significant prompt, add an entry: what was
+asked, what came back, and what was wrong (or "nothing" — rarely true).
+Read the code, run the checks in the Build's "Done when" list, and write
+what you found. Your instructor will read this.
+
+> Note on this file's history: the template shipped in `docs/` contained
+> worked example entries for later Builds. Those were replaced in Build 1
+> with this student's own log (see the `build-1` commit), so that every
+> entry below describes code in *this* repository.
+
+## Build 1
+
+### Prompt 1: Build 1 prompt (docs/build-1.md) + VibeGate brand decision
+- **What I asked:** Build the terminal domain core in plain JavaScript
+  (ES modules, Node ≥ 22.13, no packages): `DomainError` with a machine
+  code; `newId()`/`newReference()` from `node:crypto` (never
+  `Math.random`); a linked-list FIFO `Queue` with private fields and O(1)
+  enqueue/dequeue/peek/size (no `array.shift()`); `inventory.js` with
+  `createStore`, `createEvent`, `addTier`, `bookTickets` (1–10 tickets;
+  `SOLD_OUT` changes nothing; cancel releases seats exactly once; O(1)
+  reference lookup via `Map`); a demo telling the sell-out/waitlist/cancel
+  story; and a Map-vs-`Array.find` benchmark. The VibeGate branding and
+  the demo story (Chiamaka/Tunde/Ngozi/Ibrahim/Efua/Segun, "Afrobeats on
+  the Waterfront") were my own choices; so was deferring a GitHub push
+  until the remote URL is shared — Build 1 is committed locally on
+  the `build-1` branch and merged to `main`.
+- **What came back:** `src/domain/errors.js`, `src/domain/ids.js`,
+  `src/domain/waitlistQueue.js`, `src/domain/inventory.js`,
+  `scripts/demo.js`, `scripts/benchmark-lookup.js`, plus my additions:
+  `test/inventory.test.js` + `test/waitlistQueue.test.js` (18 tests),
+  `package.json`, this README, and the `.gitignore` from the initial commit.
+- **What was wrong (or "nothing"):** Three things I caught on review and
+  fixed before committing. (1) My first draft of the date validator relied
+  on `&&`/`||` precedence (`a && b || c`) — correct by accident, unreadable
+  by intention; rewritten as an explicit `isDateInput` check. (2) The demo's
+  final-summary line contained a leftover nonsense ternary
+  (`cancelBooking === undefined ? '' : 'cancelled'`) from drafting; replaced
+  with the booking's real status. (3) A test assertion hid its expected code
+  behind `'VALIDATION'.length ? 'NOT_SOLD_OUT' : ''` — simplified to the
+  literal code. I also verified the rules the brief cares about are *proven*,
+  not just claimed: the demo shows `SOLD_OUT` leaving `sold`/`seatsLeft`
+  unchanged and a second cancel refused with `INVALID_STATE`; `npm test`
+  covers quantity 0/negative/fractional/>10, whole-cent pricing, unknown
+  event/tier/reference, join-waitlist-when-seats-exist (`NOT_SOLD_OUT`), and
+  queue drain-then-reuse (the tail-pointer reset bug class). Benchmark on
+  this machine: 500 lookups among 100,000 bookings — `Array.find` 997 ms vs
+  `Map.get` 2.19 ms (~455×), matching the O(n) vs O(1) prediction.
+- **Rules I was unsure about:** whether `venue` is required on `createEvent`
+  (Build 2's criteria only reject missing title/city or a bad date, so I
+  kept `venue` optional and recorded the choice here); whether
+  `joinWaitlist` should refuse duplicates (the brief's duplicate rule,
+  `ALREADY_ON_WAITLIST`, is a Build 8 API concern, so the Build 1 domain
+  queue simply records entries in order — Build 8 revisits this); and the
+  exact reference format (8 chars, no 0/O or 1/I, no grouping hyphen, so
+  the code can be typed into the later API exactly as printed).
 
 ## Build 2
 
@@ -10,37 +63,56 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What came back:**
 - **What was wrong (or "nothing"):**
 
-### Prompt 2:
+## Build 3
+
+### Prompt 1: Build 3 prompt (docs/build-3.md)
 - **What I asked:**
 - **What came back:**
 - **What was wrong (or "nothing"):**
 
-## Build 3
-
-### Prompt 1: Build 3 prompt (docs/build-3.md)
-- **What I asked:** Add the architecture diagrams, booking state machine, Node HTTP router/server, configuration, startup script, and tests.
-- **What came back:** A layered architecture document, explicit booking transitions, static-file HTTP server, `/health` route, startup configuration, and `node:test` coverage.
-- **What was wrong (or "nothing"):** The first server draft relied on an implicit response/request property for HEAD handling and had redundant error-status logic; both were simplified. Added a regression test proving static requests cannot escape `public/`.
-
 ## Build 4
 
 ### Prompt 1: Build 4 prompt (docs/build-4.md)
-- **What I asked:** The Build 4 prompt: an in-memory repository, event and booking services, a mock payment gateway, the API routes, `docs/api-examples.md` and API tests that start the real server.
-- **What came back:** `src/repositories/memory.js`, `src/services/eventService.js`, `src/services/bookingService.js`, `src/lib/mockPaymentGateway.js`, `src/http/routes.js`, wiring in `src/server.js`, an error-code-to-status map in `src/http/app.js`, `docs/api-examples.md` and `test/api.test.js`.
-- **What was wrong (or "nothing"):** In the Build 3 code, every DomainError came back as 400, so `SOLD_OUT` and `NOT_FOUND` would have had the wrong status; added one code-to-status map in `app.js`. The validation helpers lived privately inside `inventory.js`, so reusing them meant moving them to `src/domain/validation.js` rather than copying. Known gap left on purpose: two bookings at the same moment can both take the last seat (Build 5). *(My own review: add what you find when you read the code.)*
-- **Rules I was unsure about:** whether `venue` is required (kept optional, as in Build 2); whether a stranger paying someone else's booking should get 403 or 404 (chose 403 `FORBIDDEN`); added `unpublish`, `GET /api/events/:id` and `GET /api/bookings/:reference`, which the prompt did not list but S04 and the curl examples need.
+- **What I asked:**
+- **What came back:**
+- **What was wrong (or "nothing"):**
 
 ## Build 5
 
 ### Prompt 1: move to SQLite and reproduce the problem (docs/build-5.md)
-- **What I asked:** `src/db/schema.sql` and `src/db/connection.js` on `node:sqlite`, a SQLite repository with the same methods as `memory.js`, `scripts/seed.js`, and `scripts/oversell-demo.js` firing 50 bookings at the last seat with `Promise.all`.
-- **What came back:** The schema (users, events, ticket_tiers, bookings with PRIMARY KEY, FOREIGN KEY, UNIQUE and CHECK, including `CHECK (sold >= 0 AND sold <= capacity)`), `src/repositories/sqlite.js` with prepared `?` statements, the seed and oversell scripts, and `seed`/`oversell` in `package.json`.
-- **What was wrong (or "nothing"):** The CHECK on `sold` did **not** catch the bug: every racing request saved `sold = 9 + 1 = 10`, so the column looked right while 50 bookings existed for 1 seat (a lost update). The demo had to count rows in `bookings`, not just read `sold`. SQLite also ignores FOREIGN KEY unless `PRAGMA foreign_keys = ON` is set on every connection. There is no signup yet, so bookings would fail their FOREIGN KEY on `users`; the repository inserts a bare user row the first time an id is seen (`INSERT OR IGNORE`).
-- **Rules I was unsure about:** whether `users` should exist before Build 7 (kept it, with name, email and role empty for now).
+- **What I asked:**
+- **What came back:**
+- **What was wrong (or "nothing"):**
 
-### Prompt 2: fix it
-- **What I asked:** Reserve seats with one atomic UPDATE and use the changed-row count; add `test/oversell.test.js`; show the demo before and after.
-- **What came back:** `reserveSeats` and `releaseSeats` in both repositories, `bookingService.book` using `reserveSeats` instead of read-check-write, `cancel` using `releaseSeats`, and the oversell test. Demo before: 50 succeeded, 59 bookings for 10 seats. After: 1 succeeded, 49 `SOLD_OUT`, 10 bookings for 10 seats.
-- **Why a lock variable or a second check does not work:** A second check reads the same stale number, because every request can read before any of them writes; checking twice only makes the gap smaller, not gone. A lock variable lives in one Node process, so a second server process (or a script writing to the same database) never sees it, and a forgotten unlock after an error blocks every later booking.
-- **What was wrong (or "nothing"):** If saving the booking failed after the seat was taken, the seat stayed taken forever; added a `releaseSeats` in a `catch`. I checked that the test fails without the fix by putting the Build 4 lines back: all 4 oversell tests failed, then passed again with the fix. Known gap for Build 8: two cancel requests at the same moment could both pass the status check (refunds must release seats exactly once).
+### Prompt 2: fix it (docs/build-5.md)
+- **What I asked:**
+- **What came back:**
+- **What was wrong (or "nothing"):**
 
+## Build 6
+
+### Prompt 1: Build 6 prompt (docs/build-6.md)
+- **What I asked:**
+- **What came back:**
+- **What was wrong (or "nothing"):**
+
+## Build 7
+
+### Prompt 1: Build 7 prompt (docs/build-7.md)
+- **What I asked:**
+- **What came back:**
+- **What was wrong (or "nothing"):**
+
+## Build 8
+
+### Prompt 1: Build 8 prompt (docs/build-8.md)
+- **What I asked:**
+- **What came back:**
+- **What was wrong (or "nothing"):**
+
+## Build 9
+
+### Prompt 1: Build 9 prompt (docs/build-9.md)
+- **What I asked:**
+- **What came back:**
+- **What was wrong (or "nothing"):**

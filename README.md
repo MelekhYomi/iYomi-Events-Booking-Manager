@@ -1,0 +1,92 @@
+# VibeGate — Event Ticketing & Booking
+
+**Organizers publish events. Attendees book tickets. Staff check people in with QR codes.**
+
+VibeGate is my capstone build of the Event Ticketing and Booking system,
+built over nine weekly Builds (see [docs/milestones.md](docs/milestones.md)).
+Each Build is a branch (`build-1` … `build-9`) merged into `main`, so the
+Git history *is* the progress report — every commit describes exactly what
+that Build delivered and how it was verified.
+
+## Brand & design identity
+
+VibeGate has its own identity throughout — deliberately distinct from any
+reference implementation:
+
+| Element | VibeGate choice |
+|---|---|
+| Name | **VibeGate** |
+| Ink | Deep plum `#1B1230` |
+| Primary accent | Coral `#FF5A5F` → amber `#FFB020` (used sparingly, for actions & highlights) |
+| Paper | Warm off-white `#FBF7F0` |
+| Headings | Fraunces (serif display, with Georgia/system fallback) |
+| Body | Inter (with system-ui fallback) |
+
+The design system lands with the frontend in Build 6
+(`public/css/styles.css`); the terminal demo already speaks in the
+VibeGate voice.
+
+## Status: Build 1 — Domain core in the terminal
+
+**You deliver (Build 1):** events, ticket tiers, bookings with a capacity
+rule, a first-in-first-out waitlist, and fast lookup of a booking by its
+reference code. It runs in the terminal. No server, no database.
+
+Run it (Node ≥ 22.13, no packages to install — this project uses none):
+
+```bash
+npm run demo        # the whole story: sell-out, refusal, waitlist, cancel, next in line
+npm run benchmark   # Map.get vs Array.find over 100,000 bookings
+npm test            # Build 1 rule tests (node:test)
+```
+
+Expected demo beats: Tunde books 2 of 3 seats → Ngozi takes the last one →
+Ibrahim is refused `SOLD_OUT` and nothing changes → Efua and Segun join the
+waitlist → Tunde cancels (seats released exactly once) → **Efua is named
+next in line**. Ids and booking references change on every run; that is
+expected (they are generated with `node:crypto`).
+
+The benchmark stores 100,000 bookings, then looks up 500 references by
+`Array.find` (O(n) scan per lookup) and by `Map.get` (O(1) hash index).
+On the machine this was built on: ~997 ms vs ~2 ms — roughly **450×
+faster**, and the gap grows with the number of bookings. That is why the
+store keeps a `bookingsByReference` Map beside the booking list.
+
+### Build 1 code, in reading order
+
+1. `src/domain/errors.js` — one `DomainError` type carrying a stable,
+   machine-readable `code` (`VALIDATION`, `NOT_FOUND`, `SOLD_OUT`, …).
+2. `src/domain/ids.js` — `newId()` / `newReference()` from `node:crypto`
+   (never `Math.random`); references avoid 0/O and 1/I so they can be read aloud.
+3. `src/domain/waitlistQueue.js` — FIFO queue as a linked list with private
+   `#head`/`#tail`/`#size`; enqueue/dequeue/peek/size are all O(1).
+4. `src/domain/inventory.js` — `createStore`, `createEvent`, `addTier`,
+   `bookTickets`, `cancelBooking`, `findBookingByReference`, `joinWaitlist`
+   (+ `seatsLeft`, `offerNextOnWaitlist`, `MAX_TICKETS_PER_BOOKING`).
+   Money is whole cents; a failed booking changes nothing.
+5. `scripts/demo.js` / `scripts/benchmark-lookup.js` — the story and the proof.
+
+## The nine Builds
+
+| Build | Milestone | Status |
+|---|---|---|
+| 1 | Domain core in the terminal | ✅ this build |
+| 2 | Event search, sorting, backlog, first tests (S02–S06, S16) | ⏳ next |
+| 3 | Architecture, state machine, server skeleton | ⏳ |
+| 4 | Working REST API (in memory) (S02–S07) | ⏳ |
+| 5 | SQLite and the overselling fix (S08) | ⏳ |
+| 6 | Frontend on mock data (S05–S07) | ⏳ |
+| 7 | Login, roles and a connected app (S01, S13, S02–S04) | ⏳ |
+| 8 | Refunds, waitlist, expiry, real test suite (S09–S12) | ⏳ |
+| 9 | QR check-in, CI, security, demo-ready (S14–S16) | ⏳ |
+
+Full criteria per Build: [docs/build-1.md](docs/build-1.md) …
+[docs/build-9.md](docs/build-9.md). Backlog: [docs/user-stories.md](docs/user-stories.md).
+
+## Rules of the road
+
+- Work on `build-N`, merge to `main`. Never push straight to `main` once a remote exists.
+- Never commit secrets, passwords, `.env` files, or local database files (`data/` is git-ignored).
+- Money is whole cents/kobo, never decimals.
+- Every significant AI prompt gets an entry in [docs/ai-log.md](docs/ai-log.md):
+  what was asked, what came back, and what was wrong.
