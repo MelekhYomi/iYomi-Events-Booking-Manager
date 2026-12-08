@@ -36,7 +36,20 @@
 
 ### S04: As an organizer, I want to publish and unpublish an event, so that I control when it goes public
 
-*Written by you, in pairs, during the Build 2 class. Add your three criteria here before you paste the AI prompt below.*
+*Written by the student during Build 2 (see `docs/ai-log.md`, Build 2). Four criteria: the three core publish/unpublish behaviours, plus the unknown-id case every other story also carries.*
+
+- **Given** a draft event with at least one ticket tier
+  **When** the organizer publishes it
+  **Then** its status becomes `published` and it appears on the public list (`listEventSummaries` with the default `publishedOnly`).
+- **Given** a draft event with no ticket tiers
+  **When** the organizer tries to publish it
+  **Then** the request is rejected with `INVALID_STATE`, the event stays a draft, and it does not appear on the public list.
+- **Given** a published event
+  **When** the organizer unpublishes it
+  **Then** its status returns to `draft` and it no longer appears on the public list, until it is published again.
+- **Given** an event id that does not exist
+  **When** the organizer publishes or unpublishes it
+  **Then** the request is rejected with `NOT_FOUND`.
 
 ### S05: As an attendee, I want to search, filter and sort published events, so that I can find one I like
 

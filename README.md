@@ -26,7 +26,27 @@ The design system lands with the frontend in Build 6
 (`public/css/styles.css`); the terminal demo already speaks in the
 VibeGate voice.
 
-## Status: Build 1 — Domain core in the terminal
+## Status: Builds 1–2 — domain core, search, sorting, first tests
+
+Each Build ships a **runnable showcase you can render and test yourself**
+(`npm run demo`, `npm run demo:build2`, …) — Builds 1–2 run in the terminal;
+the browser rendering arrives with the server (Build 3) and UI (Build 6).
+
+### Build 2 — try it
+
+```bash
+npm run demo:build2   # publish controls, public list, search/filter/sort story
+npm test              # 50 tests: S02–S06 + S16 criteria, edge cases included
+```
+
+What to look for in the showcase: publishing the tierless “Empty Shopfront”
+is refused `INVALID_STATE`; unpublishing hides Lagos Tech Meetup from the
+public list (republishing restores it); `q="JAZZ"`, venue text, exact city,
+the Dec-5-only date window (17:00 events included), the ₦3,000 price cap and
+`onlyAvailable` each narrow the same list; the final section proves the
+original list order is **identical** before and after searching/sorting.
+Section 3 criteria are one line each in `scripts/demo-build2.js` — edit one
+and re-run to experiment.
 
 **You deliver (Build 1):** events, ticket tiers, bookings with a capacity
 rule, a first-in-first-out waitlist, and fast lookup of a booking by its
@@ -66,12 +86,32 @@ store keeps a `bookingsByReference` Map beside the booking list.
    Money is whole cents; a failed booking changes nothing.
 5. `scripts/demo.js` / `scripts/benchmark-lookup.js` — the story and the proof.
 
+### Build 2 code, in reading order
+
+1. `src/domain/validation.js` — the shared input rules, extracted unchanged
+   from Build 1's `inventory.js` (`requireText`, `requireWholeNumber`,
+   `requireDate`, `requireQuantity`, `seatsLeft`, `MAX_TICKETS_PER_BOOKING`,
+   plus the `SOLD_OUT` guard). One home so domain, API and UI enforce one rule.
+2. `src/domain/sorting.js` — hand-written **stable merge sort** (O(n log n)):
+   new array out, input never touched, equal keys keep original order. The
+   built-in array sort is not used anywhere in `src/`.
+3. `src/domain/eventSearch.js` — pure S05 functions: `summarizeEvent`,
+   `filterEvents` (text/city/date-range/price/availability),
+   `sortEvents` (`date`/`price`/`availability`, ties by title then id),
+   `searchEvents` (filter → sort).
+4. `publishEvent` / `unpublishEvent` / `listEventSummaries` in
+   `src/domain/inventory.js` — S04 visibility: drafts hidden by default,
+   tierless events cannot publish (`INVALID_STATE`).
+5. `scripts/demo-build2.js` (`npm run demo:build2`) — the renderable story;
+   `test/sorting.test.js`, `test/eventSearch.test.js`, `test/publish.test.js`
+   — one test per acceptance criterion (50 tests total, all passing).
+
 ## The nine Builds
 
 | Build | Milestone | Status |
 |---|---|---|
-| 1 | Domain core in the terminal | ✅ this build |
-| 2 | Event search, sorting, backlog, first tests (S02–S06, S16) | ⏳ next |
+| 1 | Domain core in the terminal | ✅ done |
+| 2 | Event search, sorting, backlog, first tests (S02–S06, S16) | ✅ done — `npm run demo:build2` |
 | 3 | Architecture, state machine, server skeleton | ⏳ |
 | 4 | Working REST API (in memory) (S02–S07) | ⏳ |
 | 5 | SQLite and the overselling fix (S08) | ⏳ |
@@ -85,7 +125,8 @@ Full criteria per Build: [docs/build-1.md](docs/build-1.md) …
 
 ## Rules of the road
 
-- Work on `build-N`, merge to `main`. Never push straight to `main` once a remote exists.
+- Work on `build-N`, merge to `main` through a pull request. Never push straight to `main`.
+- Every Build ships something the student can **render and test directly** (`demo:build-N` script for terminal builds, later the running server/UI) — you should never have to trust that a Build works without seeing it.
 - Never commit secrets, passwords, `.env` files, or local database files (`data/` is git-ignored).
 - Money is whole cents/kobo, never decimals.
 - **Every meaningful line of code carries a comment** — what the line does, what it represents, and why it is written that way. Blank lines and lone closing braces are the only exceptions. This applies to every file in every Build, and is stated in the header of `src/domain/errors.js`.

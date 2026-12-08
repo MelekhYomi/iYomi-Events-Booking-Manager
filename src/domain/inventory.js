@@ -1,5 +1,5 @@
 // =============================================================================
-// VibeGate · src/domain/inventory.js · Build 1 — the domain core
+// VibeGate · src/domain/inventory.js · Builds 1–2 — the domain core
 // -----------------------------------------------------------------------------
 // COMMENTING STANDARD: every meaningful line says what it does, what it
 // represents, and WHY it is written that way (see errors.js header).
@@ -12,8 +12,9 @@
 //   (0.1 + 0.2 !== 0.3 in floating point).
 // This module is pure rules: no I/O, no HTTP, no server. Later builds put
 // services/repositories in front of these same rules; they must not copy
-// them. (Build 2 extracts the private validators below into validation.js
-// when search/sort need to share them — see docs/ai-log.md.)
+// them. (Build 2 extracted the input validators into validation.js — shared
+// unchanged with search/services — and added publish/unpublish + the
+// public list in this file; see docs/ai-log.md.)
 // =============================================================================
 
 // DomainError — the one error type every rule below throws on failure.
@@ -25,9 +26,31 @@ import { newId, newReference } from './ids.js';
 // Queue — the linked-list FIFO used for each tier's waitlist.
 import { Queue } from './waitlistQueue.js';
 
-// The most tickets one booking may take. A deliberate anti-hoarding rule:
-// nobody can lock up a whole section in a single booking (also S06's cap).
-export const MAX_TICKETS_PER_BOOKING = 10;
+// summarizeEvent — folds an event + its tiers into the list-shaped summary
+// that listEventSummaries (below) returns and eventSearch filters/sorts.
+import { summarizeEvent } from './eventSearch.js';
+
+// The shared input rules (Build 2 extraction — behaviour identical to the
+// Build 1 private helpers they replaced; see validation.js):
+//   requireText / requireWholeNumber / requireDate — field validation
+//   requireQuantity                                — the whole 1..10 rule (S06)
+//   assertSeatsAvailable                           — the capacity guard (SOLD_OUT)
+//   seatsLeft                                      — capacity − sold, THE definition
+//   MAX_TICKETS_PER_BOOKING                        — the anti-hoarding cap (10)
+import {
+  MAX_TICKETS_PER_BOOKING,
+  assertSeatsAvailable,
+  requireDate,
+  requireQuantity,
+  requireText,
+  requireWholeNumber,
+  seatsLeft,
+} from './validation.js';
+
+// Re-export the cap and seatsLeft from THIS module too: Build 1 code/tests
+// import them from inventory.js, and Build 2 must not break what works —
+// one definition (in validation.js), two import paths, zero duplication.
+export { MAX_TICKETS_PER_BOOKING, seatsLeft }; // Re-exported names: identical bindings to the validation.js exports imported above.
 
 // Booking states that are HOLDING seats right now. 'pending' (booked, not
 // yet paid) and 'paid' both hold seats; 'cancelled' has released them, so
@@ -56,64 +79,16 @@ export function createStore() {
 } // End of createStore().
 
 // -----------------------------------------------------------------------------
-// Validation helpers (private for now; shared via validation.js from Build 2).
+// Validation helpers — MOVED to validation.js in Build 2 (shared, unchanged).
 // Every failed check throws DomainError('VALIDATION', ...) and — crucially —
 // runs BEFORE any mutation, so a rejected call changes nothing. "Validate
 // everything, then mutate" is the pattern every public function follows.
+// The helpers themselves now live in ./validation.js (imported at the top);
+// they are documented line-by-line there and were NOT reworded in the move.
 // -----------------------------------------------------------------------------
 
-// requireText(value, field): the value must be a non-blank string.
-// Returns the TRIMMED string (what we store); throws VALIDATION otherwise.
-function requireText(value, field) {
-  if (typeof value !== 'string' || value.trim() === '') { // "Required text" fails when it is not a string at all, or is empty/whitespace-only.
-    throw new DomainError('VALIDATION', `${field} is required`, { field }); // DomainError: stable code + human message + which field failed.
-  } // End of the failure branch — past it, `value` is a usable string.
-  return value.trim(); // Store what the user meant, not their stray spaces (" Lagos " -> "Lagos").
-} // End of requireText().
-
-// requireWholeNumber(value, field, { min }): the value must be an integer >= min.
-// Used for money (priceCents, min 0) and capacity (min 1). Fractional or
-// negative money is exactly the bug whole-cents storage exists to prevent.
-function requireWholeNumber(value, field, { min = 0 } = {}) { // Options object so callers pass { min: 1 }; the whole options arg defaults to {} so `{}`/omitted both work.
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < min) { // Reject non-numbers (e.g. "500"), fractions (10.5), and anything below the minimum — three ways to be wrong, one error.
-    throw new DomainError( // Throw the domain error — the caller turns `code` into a response; nothing has been mutated yet.
-      'VALIDATION', // Code: the input itself is unacceptable (says nothing about state).
-      `${field} must be a whole number of at least ${min}`, // Human message naming the field and its floor.
-      { field, value }, // Details: echo the offending field and value for debugging/tests.
-    ); // End of throw.
-  } // End of failure branch — past it, `value` is a valid whole number.
-  return value; // Hand back the validated number unchanged.
-} // End of requireWholeNumber().
-
-// requireDate(value, field): the value must be a real date; returns ISO text.
-// Accepts ISO strings (the API shape) and Date objects (tests/scripts).
-// Why ISO on the way out: one canonical, sortable, comparable format.
-function requireDate(value, field = 'startsAt') { // Default field name matches the event property this validates.
-  const date = value instanceof Date ? value : new Date(value); // Normalise: keep Date objects as-is, parse everything else (strings) into a Date.
-  const isDateInput = typeof value === 'string' || value instanceof Date; // Only strings/Dates are even CANDIDATES — numbers/null/objects are rejected outright below.
-  if (!isDateInput || Number.isNaN(date.getTime())) { // Wrong type, OR a string like "not-a-date" that parsed to an Invalid Date (NaN time).
-    throw new DomainError('VALIDATION', `${field} must be a real date`, { field, value }); // Same VALIDATION contract as every other helper.
-  } // End of failure branch — past it, `date` is a real moment in time.
-  return date.toISOString(); // Canonical form: "2026-12-05T17:00:00.000Z" — comparable with plain string / Date.parse everywhere.
-} // End of requireDate().
-
-// requireQuantity(quantity): a booking quantity must be a whole 1..10.
-// This is S06's rule, enforced here so the API later inherits it for free.
-function requireQuantity(quantity) {
-  if ( // One combined condition: quantity is wrong if ANY of these hold...
-    typeof quantity !== 'number' // ...it is not a number at all (e.g. the string "2" from a form field)...
-    || !Number.isInteger(quantity) // ...it is fractional (1.5 tickets do not exist)...
-    || quantity < 1 // ...it is zero or negative (booking nothing is not a booking)...
-    || quantity > MAX_TICKETS_PER_BOOKING // ...or it exceeds the anti-hoarding cap of 10.
-  ) { // End of the combined condition — enter only when quantity is invalid.
-    throw new DomainError( // Reject as VALIDATION, before any seat arithmetic happens.
-      'VALIDATION', // Code: input unacceptable.
-      `Quantity must be a whole number between 1 and ${MAX_TICKETS_PER_BOOKING}`, // Message states the exact allowed range.
-      { field: 'quantity', value: quantity }, // Details echo the rejected quantity.
-    ); // End of throw.
-  } // End of failure branch — past it, quantity is a whole 1..10.
-  return quantity; // Hand back the validated quantity.
-} // End of requireQuantity().
+// (requireText / requireWholeNumber / requireDate / requireQuantity now live
+// in ./validation.js — imported at the top of this file, behaviour unchanged.)
 
 // -----------------------------------------------------------------------------
 // Lookup helpers — the ONLY places "not found" is decided (NOT_FOUND).
@@ -134,17 +109,15 @@ function getTier(store, tierId) {
   return tier; // The tier record (live reference — bookTickets/cancel adjust its `sold`).
 } // End of getTier().
 
-// seatsLeft(tier): seats still available on a tier = capacity − sold. O(1).
-export function seatsLeft(tier) {
-  return tier.capacity - tier.sold; // The single definition of "available" — booking, waitlist and search all share it.
-} // End of seatsLeft().
+// seatsLeft(tier) now lives in validation.js too (imported + re-exported at
+// the top) — one definition of "available" for booking, waitlist and search.
 
 // -----------------------------------------------------------------------------
 // Events and tiers
 // -----------------------------------------------------------------------------
 
 // createEvent(store, {...}): create a DRAFT event and save it.
-// Draft = not public until published (Build 2+ adds publish). `venue` is
+// Draft = not public until published (publishEvent below, Build 2). `venue` is
 // optional today: Build 2's criteria only reject a missing title/city or a
 // bad date (choice recorded in docs/ai-log.md). Every field is validated
 // BEFORE the store is touched, so a rejected event saves nothing.
@@ -183,6 +156,48 @@ export function addTier(store, eventId, { name, priceCents, capacity } = {}) { /
 } // End of addTier().
 
 // -----------------------------------------------------------------------------
+// Publishing (S04) — the organizer controls when an event goes public.
+// Event visibility is a simple two-state toggle: 'draft' <-> 'published'.
+// Both moves are IDEMPOTENT (publishing a published event is a harmless
+// no-op that returns it; likewise unpublishing a draft) — pressing a
+// Publish button twice must never be an error the organizer sees. The one
+// hard rule: an event with NO ticket tiers cannot be published, because
+// there would be nothing to buy (INVALID_STATE).
+// -----------------------------------------------------------------------------
+
+// publishEvent(store, eventId): make a draft event public.
+// Unknown id → NOT_FOUND; no tiers yet → INVALID_STATE (nothing changes).
+export function publishEvent(store, eventId) {
+  const event = getEvent(store, eventId); // Resolve the event first (NOT_FOUND for unknown ids — before any state question).
+  if (event.tierIds.length === 0) { // No tiers → nothing sellable → publishing would put an empty shopfront on the public list.
+    throw new DomainError('INVALID_STATE', 'Add at least one ticket tier before publishing', { eventId: event.id }); // Refuse with INVALID_STATE; the event stays a draft, untouched.
+  } // End of the no-tiers guard — past it, the event is sellable.
+  event.status = 'published'; // Flip draft → published (a deliberate no-op if already published: idempotent by design, see header).
+  return event; // Hand back the now-public event record.
+} // End of publishEvent().
+
+// unpublishEvent(store, eventId): take a public event back to draft.
+// Unknown id → NOT_FOUND; unpublishing a draft is an idempotent no-op.
+export function unpublishEvent(store, eventId) {
+  const event = getEvent(store, eventId); // Resolve first (NOT_FOUND for unknown ids, same contract as publish).
+  event.status = 'draft'; // Flip published → draft; from the next listEventSummaries() call this event is invisible to the public.
+  return event; // Hand back the now-draft event record.
+} // End of unpublishEvent().
+
+// listEventSummaries(store, { publishedOnly }): the public-list source.
+// Returns one summarizeEvent() summary per event — by default ONLY the
+// published ones (drafts are hidden: S02/S04). Pass { publishedOnly: false }
+// (e.g. an organizer dashboard, Build 7) to include drafts. Summaries are
+// fresh objects (summarizeEvent copies), so callers cannot mutate the
+// store's records through the list. Order here is insertion order —
+// ordering for display is sortEvents' job (eventSearch.js), not this one's.
+export function listEventSummaries(store, { publishedOnly = true } = {}) { // Default publishedOnly=true: the SAFE default is "public sees published only".
+  return [...store.events.values()] // All event records as an array (spread of the Map's values — a copy of the references, insertion order).
+    .filter((event) => !publishedOnly || event.status === 'published') // Keep drafts out unless explicitly included (publishedOnly=false).
+    .map((event) => summarizeEvent(event, event.tierIds.map((id) => store.tiers.get(id)).filter(Boolean))); // Fold each event + its tiers into a summary (filter(Boolean) drops any dangling tier id defensively — tiers are never deleted, so this is belt-and-braces).
+} // End of listEventSummaries().
+
+// -----------------------------------------------------------------------------
 // Bookings — the capacity rule lives here.
 // -----------------------------------------------------------------------------
 // bookTickets(store, tierId, userId, quantity): book 1–10 tickets from a tier.
@@ -197,13 +212,7 @@ export function bookTickets(store, tierId, userId, quantity) {
   const tier = getTier(store, tierId); // The tier must exist (NOT_FOUND) — before any quantity/seat logic.
   const attendeeId = requireText(userId, 'User id'); // A booking always has an owner; blank owner is VALIDATION. (Trimmed copy is what we store.)
   requireQuantity(quantity); // Quantity must be a whole 1..10 (VALIDATION) — checked before seats, so "11 tickets" is a validation error even on a full tier.
-  if (seatsLeft(tier) < quantity) { // The capacity rule: fewer seats left than requested → the whole booking is refused...
-    throw new DomainError( // ...with SOLD_OUT — and CRITICALLY before `tier.sold += quantity` below, so nothing changes.
-      'SOLD_OUT', // Code: the request clashes with current state (later mapped to HTTP 409).
-      `Only ${seatsLeft(tier)} ticket(s) left in ${tier.name}`, // Human message tells the attendee exactly what IS available — calling seatsLeft again is safe (still unmutated).
-      { tierId: tier.id, quantity, seatsLeft: seatsLeft(tier) }, // Details: tier, ask, and availability — enough for the UI to say "only 1 left".
-    ); // End of throw.
-  } // End of the capacity check — past it, the seats provably exist.
+  assertSeatsAvailable(tier, quantity); // The capacity check (validation.js): throws SOLD_OUT — with "Only N left" wording — BEFORE `tier.sold += quantity` below, so a refusal changes nothing.
 
   let reference = newReference(); // Mint a candidate reference (8 readable symbols, crypto-random).
   while (store.bookingsByReference.has(reference)) { // Collision check against the index: a reference must NEVER be reused...

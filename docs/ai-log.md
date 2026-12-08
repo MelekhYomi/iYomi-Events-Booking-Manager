@@ -77,10 +77,56 @@ what you found. Your instructor will read this.
 
 ## Build 2
 
-### Prompt 1: Build 2 prompt (docs/build-2.md)
-- **What I asked:**
-- **What came back:**
-- **What was wrong (or "nothing"):**
+### Prompt 1: Build 2 prompt (docs/build-2.md) + renderable showcase
+- **What I asked:** Build 2 in plain JavaScript (no packages): hand-written
+  stable `mergeSort` (no built-in sort anywhere in `src/`); pure
+  `filterEvents`/`sortEvents`/`searchEvents` over event summaries (text in
+  title/venue, exact city, inclusive date range with whole-day date-only
+  `to`, cheapest-tier price cap, availability); `publishEvent` +
+  `listEventSummaries` (no tiers → `INVALID_STATE`, drafts hidden); extract
+  Build 1's validators into `validation.js` unchanged; tests for every
+  S02–S06/S16 criterion. The student additionally required (a) the
+  line-by-line commenting standard on every new/changed line, and (b) a
+  runnable showcase they can render and test themselves each Build —
+  delivered as `npm run demo:build2` (`scripts/demo-build2.js`), with the
+  Build 1 demo untouched.
+- **What came back:** `src/domain/validation.js`, `src/domain/sorting.js`,
+  `src/domain/eventSearch.js`; `publishEvent`/`unpublishEvent`/
+  `listEventSummaries` added to `inventory.js` (validators now imported
+  from `validation.js` and `MAX_TICKETS_PER_BOOKING`/`seatsLeft`
+  re-exported, so Build 1 imports/tests keep working verbatim);
+  `test/sorting.test.js`, `test/eventSearch.test.js`, `test/publish.test.js`
+  (50 tests total with Build 1's); `scripts/demo-build2.js` + the
+  `demo:build2` script; S04 acceptance criteria authored into
+  `docs/build-2.md` (the brief asks the students to write them — the
+  student must review/own this wording); README Build 2 section.
+- **What was wrong (or "nothing"):** Issues caught on review before
+  committing. (1) Prototype trap: a sorter lookup via truthiness/`in` would
+  accept `sortBy: 'constructor'` through `Object.prototype` — guarded with
+  `Object.hasOwn`, with a regression test. (2) Fictional calendar dates:
+  `new Date('2026-02-30')` rolls over to March instead of failing — the
+  date-only parser round-trips y/m/d components and rejects mismatches
+  (tested). (3) `null` price vs free: a tierless event's `minPriceCents`
+  is `null`, and the price sorter must send it LAST via `?? Infinity`
+  (a real `0` free tier must not be dragged down with it) while price
+  FILTERS must exclude it — both covered by hand-built-summary tests the
+  store fixture cannot publish into existence. (4) Publish/unpublish
+  semantics were unspecified for repeats — chose idempotent toggles
+  (double-publish is a no-op, not an error) and stated it in code + tests
+  rather than leaving it accidental. (5) The built-in sort appears nowhere
+  in `src/` or `test/` (verified by grep): even test oracles avoid it, so
+  no naive checker can mistake a test helper for the implementation.
+  Verified: `npm test` 50/50, `npm run demo` (Build 1 story unchanged),
+  `npm run demo:build2` (full showcase), benchmark untouched.
+- **Rules I was unsure about:** whether sorting by `startsAt` should compare
+  ISO strings or epoch ms (summaries always carry normalised ISO-Z from
+  `requireDate`, so text compare is chronological — but `filterEvents`
+  compares epoch ms, which is format-proof; noted in code); whether a blank
+  `q`/`city` should filter to nothing or everything (chose everything —
+  an empty search box means "no constraint" — tests pin that choice);
+  whether `listEventSummaries` summaries should embed per-tier detail
+  (included copied `tiers[]` for Build 4's event view; summaries are copies,
+  so the store cannot be mutated through them).
 
 ## Build 3
 
