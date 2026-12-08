@@ -43,3 +43,8 @@ export const DATABASE_PATH = process.env.DATABASE_PATH || DEFAULT_DATABASE_PATH;
 // MAY be undefined here: server.js then mints a random per-boot secret
 // (logins die on restart — acceptable for class demos, loud in the logs).
 export const AUTH_SECRET = process.env.AUTH_SECRET || undefined;
+
+// TICKET_SECRET: the SEPARATE HMAC key signing QR ticket tokens (Build 9).
+// Deliberately independent from AUTH_SECRET: leaking/comparing one signing
+// key must never let an attacker forge the other kind of token.
+export const TICKET_SECRET = process.env.TICKET_SECRET || undefined;

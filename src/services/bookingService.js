@@ -45,6 +45,9 @@ import { createSeatService } from './seatService.js';
 // the S10 expiry boundary; the maintenance job and lazy pay-expiry share it).
 export const PENDING_HOLD_MS = 15 * 60 * 1000;
 
+// signTicketToken — QR payload minting (lib/ticketToken.js, Build 9).
+import { signTicketToken } from '../lib/ticketToken.js';
+
 // requireActor — the shared identity guard (defined in eventService, reused here: one rule).
 import { requireActor } from './eventService.js';
 
@@ -59,7 +62,7 @@ function toPublicBooking(booking) {
 // createBookingService({ repository, paymentGateway, clock, now, seatService }):
 // build the service. `clock` (lib/clock.js shape {now()}) is the Build 8 time
 // source; legacy `now` function is still accepted for older direct callers.
-export function createBookingService({ repository, paymentGateway, clock, now, seatService }) {
+export function createBookingService({ repository, paymentGateway, clock, now, seatService, ticketSecret }) {
   const nowFn = clock ? () => clock.now() : (now ?? (() => new Date())); // One time read path for the whole service (clock wins over legacy now).
   const seats = seatService ?? createSeatService({ repository, clock: clock ?? { now: nowFn } }); // Seat movements (release+offer) — injected by server.js, defaulted here for direct constructions (oversell tests etc.).
   // getOwnBooking(actor, reference): fetch a booking + ownership, or refuse.
@@ -218,6 +221,18 @@ export function createBookingService({ repository, paymentGateway, clock, now, s
       const policy = calculateRefund({ amountCents: booking.amountCents, startsAt: event.startsAt, now: nowFn() }); // Same pure policy — quote and cancel can never disagree (modulo clock movement between calls).
       return { reference: booking.reference, status: booking.status, amountCents: booking.amountCents, startsAt: event.startsAt, refundCents: policy.refundCents, percent: policy.percent }; // Preview shape for the confirm UI.
     }, // End of refundQuote.
+
+    // ticketTokenFor(actor, reference): mint the signed QR payload for a PAID booking (Build 9).
+    // Owner-only (S13 via getOwnBooking: others get 404). Checked-in tickets may
+    // re-mint (the door then honestly answers ALREADY_CHECKED_IN).
+    async ticketTokenFor(actor, reference) {
+      const booking = await getOwnBooking(requireActor(actor), reference); // Identity + ownership (404 either way).
+      if (booking.status !== 'paid' && booking.status !== 'checked_in') { // Unpaid/cancelled/refunded bookings have no door-worthy code...
+        throw new DomainError('INVALID_STATE', 'QR tickets are issued for paid bookings'); // ...409 (pay first — checkout mints nothing before payment).
+      } // End of paid-state guard.
+      const token = signTicketToken(booking.reference, ticketSecret, { now: () => nowFn().getTime() }); // Signed {ref, iat} only — no personal data in the QR.
+      return { token, reference: booking.reference, eventId: booking.eventId }; // Token + context for the ticket screen.
+    }, // End of ticketTokenFor.
 
     // expirePendingBookings({at, holdMs}): sweep pending bookings older than the hold (S10).
     // Used by the maintenance job; tests call it (or the job) with a fake clock.

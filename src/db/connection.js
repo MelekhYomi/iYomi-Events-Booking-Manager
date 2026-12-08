@@ -43,10 +43,12 @@ export function openDatabase(path = IN_MEMORY) {
     db.exec('PRAGMA busy_timeout = 5000;'); // ...wait up to 5s for a lock instead of erroring SQLITE_BUSY under contention.
   } // End of file-only pragmas.
   db.exec(SCHEMA); // Apply the schema (IF NOT EXISTS everywhere: safe on every open, including existing populated files).
-  // Backward-compatible migration: a database file created before Build 7 has
-  // a users table WITHOUT password_hash, and CREATE TABLE IF NOT EXISTS will
-  // not add columns to it. PRAGMA table_info lists real columns; add what's missing.
-  const userColumns = db.prepare('PRAGMA table_info(users)').all().map((column) => column.name); // Existing users columns (snake_case names as stored).
-  if (!userColumns.includes('password_hash')) db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT'); // Build 7 column for pre-Build-7 files (seeded DBs upgrade in place, data intact).
+  // Backward-compatible migrations: CREATE TABLE IF NOT EXISTS never adds
+  // columns to existing tables, so each later-Build column is added here when
+  // missing (PRAGMA table_info lists real columns). Seeded/older DB files
+  // upgrade in place with data intact.
+  const columnExists = (table, column) => db.prepare(`PRAGMA table_info(${table})`).all().some((row) => row.name === column); // Table-suffix interpolation is safe: table names below are OUR constants, never user input.
+  if (!columnExists('users', 'password_hash')) db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT'); // Build 7: scrypt hashes for accounts.
+  if (!columnExists('bookings', 'checked_in_at')) db.exec('ALTER TABLE bookings ADD COLUMN checked_in_at TEXT'); // Build 9: door-admission stamps.
   return db; // The ready-to-use connection (repository prepares its statements on it).
 } // End of openDatabase().

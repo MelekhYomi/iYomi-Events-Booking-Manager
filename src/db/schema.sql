@@ -63,7 +63,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   charge_id     TEXT,                                                                             -- Mock gateway receipt id after payment (NULL while pending).
   created_at    TEXT NOT NULL,                                                                    -- ISO creation instant (Build 8 expiry ages from this).
   paid_at       TEXT,                                                                             -- ISO payment instant (NULL until paid).
-  cancelled_at  TEXT                                                                              -- ISO cancellation instant (NULL until cancelled; set from Build 8).
+  cancelled_at  TEXT,                                                                             -- ISO cancellation instant (NULL until cancelled; set from Build 8).
+  checked_in_at TEXT                                                                              -- ISO door-admission instant (NULL until staff check-in; Build 9).
 );
 
 -- Waitlist entries (Build 8). One row per (attendee, tier) attempt: waiting in
