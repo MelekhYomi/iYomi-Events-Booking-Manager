@@ -190,10 +190,64 @@ what you found. Your instructor will read this.
 
 ## Build 4
 
-### Prompt 1: Build 4 prompt (docs/build-4.md)
-- **What I asked:**
-- **What came back:**
-- **What was wrong (or "nothing"):**
+### Prompt 1: Build 4 prompt (docs/build-4.md) + renderable showcase
+- **What I asked:** Build 4 in plain JavaScript (no packages): an async
+  in-memory repository (`src/repositories/memory.js`, same interface
+  SQLite will mirror in Build 5); `eventService`/`bookingService` holding
+  ALL business rules over an injected repository (domain rules reused via
+  `validation.js`/`eventSearch.js`/`bookingStateMachine.js`, never copied);
+  a mock payment gateway (`tok_success` pays, anything else declines,
+  token-only, idempotent per booking reference); REST routes for
+  create/tier/publish/unpublish/search/book/pay/cancel-unpaid with the
+  `x-user-id` identity contract until Build 7; API tests against a real
+  listening server for S02–S07. Standing requirements: line-by-line
+  comments, and a showcase I can render/test myself (`demo:build4` +
+  `npm start` with curl per `docs/api-examples.md`).
+- **What came back:** `src/repositories/memory.js` (structuredClone
+  copy-in/copy-out), `src/lib/mockPaymentGateway.js` (decline-as-result,
+  idempotency ledger, `chargeCount` for tests),
+  `src/services/eventService.js` + `bookingService.js` (factory-injected
+  repo/gateway/clock; public booking view strips id/userId/chargeId),
+  `src/http/routes.js` (translation only), `server.js` composition-root
+  wiring, `401/402/403` added to the shell's one status map,
+  `test/api.test.js` (15 tests, real HTTP), `scripts/demo-build4.js`
+  (11-step walkthrough), `docs/api-examples.md` persistence note corrected
+  to Build 4 reality (in-memory; SQLite sentence returns in Build 5).
+  Also added beyond the prompt's route list, because S04/api-examples need
+  them: `POST .../unpublish`, `GET /api/events/:id`,
+  `GET /api/bookings/:reference`, and `GET /api/bookings` (own list).
+- **What was wrong (or "nothing"):** Decisions/tricks caught on review:
+  (1) Mass assignment — services read ONLY named fields from bodies
+  (`title/city/venue/startsAt`, `tierId/quantity`, `paymentToken`), so a
+  client-sent `id`/`status`/`userId`/`amountCents` is ignored; the tier's
+  price and the actor's identity are server-derived. (2) Paid-cancel code:
+  the state machine ALLOWS paid→cancelled (Build 8's refund path), so
+  Build 4's "unpaid only" policy is layered AFTER `assertTransition` as
+  INVALID_STATE — while already-cancelled fails the machine itself as
+  INVALID_TRANSITION. The distinction is commented at the exact lines.
+  (3) Booking on a draft event's tier: INVALID_STATE ("not open for
+  booking") rather than NOT_FOUND — the tier exists; the event isn't open.
+  (4) Draft-event reads: owner 200, everyone else 404 (drafts leak
+  nothing), while booking reads by a non-owner are 403 in Build 4 —
+  Build 7 tightens those to 404; flagged in code + tests as a deliberate
+  evolution, not an inconsistency. (5) Double-pay: refused by the state
+  machine BEFORE the gateway is touched, and the gateway's
+  reference-keyed idempotency is the second lock — tested at the API
+  level (409) with `chargeCount` available to prove single-charge.
+  (6) References are case-normalised on lookup (humans type lowercase).
+  (7) The shipped `api-examples.md` claimed SQLite persistence (Build 5
+  text) — corrected for this Build so the docs never promise what the
+  code doesn't do yet. Known gap left on purpose, documented in
+  `bookingService.js` header: read-check-write booking can oversell
+  under concurrency until Build 5's atomic `reserveSeats`.
+- **Rules I was unsure about:** whether `GET /api/bookings` (list mine)
+  belonged in Build 4 (included — S13's list behaviour is cheapest to
+  prove now over the same repository method Build 7 needs; noted as
+  ahead-of-schedule); whether unknown payment tokens should decline or
+  400 (decline-as-result for any token ≠ tok_success — a gateway declines
+  cards, it doesn't validate spellings; missing/blank token is VALIDATION
+  at the service); whether no-tier publish vs draft-booking codes should
+  match (both INVALID_STATE — same "event not sellable yet" family).
 
 ## Build 5
 

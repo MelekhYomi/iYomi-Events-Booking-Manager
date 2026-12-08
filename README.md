@@ -26,7 +26,33 @@ The design system lands with the frontend in Build 6
 (`public/css/styles.css`); the terminal demo already speaks in the
 VibeGate voice.
 
-## Status: Builds 1–3 — domain core, search/sort, HTTP server skeleton
+## Status: Builds 1–4 — domain core, search/sort, HTTP shell, REST API
+
+### Build 4 — try it (the API, by hand or by script)
+
+```bash
+npm run demo:build4       # 11-step API walkthrough over real HTTP (create→tier→publish→search→book→decline→pay→sell-out→cancel→reuse)
+npm start                 # then drive it yourself with curl — see docs/api-examples.md
+npm test                  # 96 tests (API suite: S02–S07 through real HTTP)
+```
+
+End-to-end flow (all in memory for now — restarting clears it; Build 5
+persists): create an event as organizer `org-1` (`x-user-id` header) → add
+tiers → publish → anyone searches `GET /api/events?city=lagos&sort=price` →
+attendee books (`pending`, reference issued) → pays `tok_success`
+(`tok_declined` → 402, stays pending, retry freely) → cancelling unpaid
+frees seats; paid cancels are refused until Build 8 refunds. Every error is
+`{"error":{"code","message"}}` (401 no identity, 402 declined, 403 not
+yours, 404 missing, 409 state clashes). Hoppscotch users can import
+`docs/hoppscotch/build-4.collection.json` + the local environment and run
+the folders in order. Architecture: routes (`src/http/routes.js`,
+translation only) → services (`src/services/`, all rules, repository
+injected) → domain (reused, not copied) + memory repository
+(`src/repositories/memory.js`, async interface Build 5's SQLite mirrors)
++ mock gateway (`src/lib/mockPaymentGateway.js`, token-only, idempotent
+per booking reference). Known Build 4 limit, fixed next build: booking
+reads-checks-writes across `await`s, so simultaneous last-seat requests
+can oversell — Build 5 makes it atomic in SQLite (S08).
 
 Each Build ships a **runnable showcase you can render and test yourself**
 (`npm run demo`, `npm run demo:build2`, `npm run demo:build3`, …).
@@ -135,7 +161,7 @@ store keeps a `bookingsByReference` Map beside the booking list.
 | 1 | Domain core in the terminal | ✅ done |
 | 2 | Event search, sorting, backlog, first tests (S02–S06, S16) | ✅ done — `npm run demo:build2` |
 | 3 | Architecture, state machine, server skeleton | ✅ done — `npm start` + `npm run demo:build3` |
-| 4 | Working REST API (in memory) (S02–S07) | ⏳ |
+| 4 | Working REST API (in memory) (S02–S07) | ✅ done — `npm run demo:build4` / `docs/api-examples.md` |
 | 5 | SQLite and the overselling fix (S08) | ⏳ |
 | 6 | Frontend on mock data (S05–S07) | ⏳ |
 | 7 | Login, roles and a connected app (S01, S13, S02–S04) | ⏳ |
