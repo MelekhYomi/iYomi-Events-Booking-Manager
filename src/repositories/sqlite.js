@@ -82,6 +82,22 @@ function toBooking(row) {
   }); // End of mapped booking.
 } // End of toBooking().
 
+// toWaitlistEntry(row): waitlist_entries row -> entry record; miss -> undefined.
+function toWaitlistEntry(row) {
+  return row && withoutNulls({ // Map, then drop NULL optionals (offeredAt/expires/bookingReference until relevant).
+    id: row.id, // Primary key.
+    tierId: row.tier_id, // Tier queued for.
+    eventId: row.event_id, // Its event.
+    userId: row.user_id, // Attendee in line.
+    quantity: row.quantity, // Seats wanted (1..10).
+    status: row.status, // waiting|offered|accepted|expired|declined.
+    createdAt: row.created_at, // ISO join instant.
+    offeredAt: row.offered_at, // Offer instant (NULL until offered -> omitted).
+    offerExpiresAt: row.offer_expires_at, // Offer deadline (NULL until offered -> omitted).
+    bookingReference: row.booking_reference, // Booking minted on accept (NULL until then -> omitted).
+  }); // End of mapped entry.
+} // End of toWaitlistEntry().
+
 // createSqliteRepository({ path, db }): build the SQLite repository.
 // `path` opens a new connection (default ':memory:' via openDatabase);
 // `db` injects an existing connection (tests that need to inspect tables).
@@ -112,6 +128,18 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     findBookingByReference: db.prepare('SELECT * FROM bookings WHERE reference = ?'), // The O(1)-equivalent lookup (UNIQUE index on reference).
     listBookingsForUser: db.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY rowid DESC'), // Own bookings, newest first (rowid DESC = reverse insertion; created_at ties at ms resolution would misorder).
     updateBooking: db.prepare('UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ? WHERE reference = ?'), // Pay/cancel write-back by reference (the fields those flows mutate).
+    listBookings: db.prepare('SELECT * FROM bookings ORDER BY rowid'), // Every booking (expiry sweeps scan this).
+    // COMPARE-AND-SET booking transition: the status predicate rides INSIDE
+    // the UPDATE, so SQLite itself serialises racers — exactly one UPDATE
+    // can match a given expected status; rivals change 0 rows.
+    transitionBooking: db.prepare('UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ? WHERE reference = ? AND status = ?'),
+    insertWaitlistEntry: db.prepare('INSERT INTO waitlist_entries (id, tier_id, event_id, user_id, quantity, status, created_at, offered_at, offer_expires_at, booking_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    findWaitlistEntry: db.prepare('SELECT * FROM waitlist_entries WHERE id = ?'),
+    updateWaitlistEntry: db.prepare('UPDATE waitlist_entries SET status = ?, offered_at = ?, offer_expires_at = ?, booking_reference = ? WHERE id = ?'),
+    listWaitlistForTier: db.prepare('SELECT * FROM waitlist_entries WHERE tier_id = ? ORDER BY rowid'), // FIFO join order for a tier.
+    listWaitlistForUser: db.prepare('SELECT * FROM waitlist_entries WHERE user_id = ? ORDER BY rowid DESC'), // Newest first.
+    listWaitlistEntries: db.prepare('SELECT * FROM waitlist_entries ORDER BY rowid'), // All entries (offer sweeps).
+    transitionWaitlistEntry: db.prepare('UPDATE waitlist_entries SET status = ?, offered_at = ?, offer_expires_at = ?, booking_reference = ? WHERE id = ? AND status = ?'), // CAS lifecycle transition.
   }; // End of prepared statements.
 
   // Internal readers (shared by the public methods: prepare once, map on read).
@@ -183,6 +211,48 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
       sql.updateBooking.run(booking.status, booking.chargeId ?? null, booking.paidAt ?? null, booking.cancelledAt ?? null, booking.reference); // Bind mutated fields + lookup key (?? null preserves NULL semantics for unset optionals).
       return findBooking(booking.reference); // Return the stored shape.
     }, // End of updateBooking.
+    async listBookings() { // Every booking, insertion order (expiry sweeps).
+      return sql.listBookings.all().map(toBooking); // All rows -> mapped bookings.
+    }, // End of listBookings.
+    // transitionBooking(reference, expectedStatus, patch): CAS (see statement comment).
+    // Merges patch over the CURRENT row, then updates WHERE status=expected:
+    // 1 changed row = we won the transition; 0 = someone else moved first (null).
+    async transitionBooking(reference, expectedStatus, patch) {
+      const current = findBooking(reference); // Current mapped booking (patch base)...
+      if (!current || current.status !== expectedStatus) return null; // Missing, or already moved on: change nothing (fast path; the SQL predicate is the real guard under races).
+      const merged = { ...current, ...patch }; // Full new row shape (fields absent from patch keep current values).
+      const { changes } = sql.transitionBooking.run(merged.status, merged.chargeId ?? null, merged.paidAt ?? null, merged.cancelledAt ?? null, reference, expectedStatus); // Atomic CAS write...
+      return changes === 1 ? findBooking(reference) : null; // ...won -> reread; lost the race -> null (exactly-once proven by the row count).
+    }, // End of transitionBooking.
+    async insertWaitlistEntry(entry) { // Store a new queue entry (ensuring its user row exists first).
+      sql.ensureUser.run(entry.userId); // Bare FK parent for the attendee (same pattern as bookings).
+      sql.insertWaitlistEntry.run(entry.id, entry.tierId, entry.eventId, entry.userId, entry.quantity, entry.status, entry.createdAt, entry.offeredAt ?? null, entry.offerExpiresAt ?? null, entry.bookingReference ?? null); // Bind fields (optionals as NULL until offered/accepted).
+      return toWaitlistEntry(sql.findWaitlistEntry.get(entry.id)); // Return the stored shape.
+    }, // End of insertWaitlistEntry.
+    async findWaitlistEntry(id) { // Fetch one entry by id (undefined on miss).
+      return toWaitlistEntry(sql.findWaitlistEntry.get(id)); // PK lookup + map.
+    }, // End of findWaitlistEntry.
+    async updateWaitlistEntry(entry) { // Replace an entry's mutable fields by id (upsert; services guard first).
+      sql.updateWaitlistEntry.run(entry.status, entry.offeredAt ?? null, entry.offerExpiresAt ?? null, entry.bookingReference ?? null, entry.id); // Bind lifecycle fields + id.
+      return toWaitlistEntry(sql.findWaitlistEntry.get(entry.id)); // Return the stored shape.
+    }, // End of updateWaitlistEntry.
+    async listWaitlistForTier(tierId) { // A tier's entries in join (FIFO) order.
+      return sql.listWaitlistForTier.all(tierId).map(toWaitlistEntry); // Bound tier filter -> mapped entries.
+    }, // End of listWaitlistForTier.
+    async listWaitlistForUser(userId) { // One attendee's entries, newest first.
+      return sql.listWaitlistForUser.all(userId).map(toWaitlistEntry); // Bound owner filter -> mapped entries.
+    }, // End of listWaitlistForUser.
+    async listWaitlistEntries() { // Every entry (offer-expiry sweeps).
+      return sql.listWaitlistEntries.all().map(toWaitlistEntry); // All rows -> mapped entries.
+    }, // End of listWaitlistEntries.
+    // transitionWaitlistEntry(id, expectedStatus, patch): CAS lifecycle transition.
+    async transitionWaitlistEntry(id, expectedStatus, patch) {
+      const current = toWaitlistEntry(sql.findWaitlistEntry.get(id)); // Current entry (patch base)...
+      if (!current || current.status !== expectedStatus) return null; // Missing/moved-on: change nothing (fast path; SQL predicate is the race guard).
+      const merged = { ...current, ...patch }; // Full new shape...
+      const { changes } = sql.transitionWaitlistEntry.run(merged.status, merged.offeredAt ?? null, merged.offerExpiresAt ?? null, merged.bookingReference ?? null, id, expectedStatus); // ...atomic CAS write (id + expected status predicate).
+      return changes === 1 ? toWaitlistEntry(sql.findWaitlistEntry.get(id)) : null; // Won -> reread; lost -> null.
+    }, // End of transitionWaitlistEntry.
     close() { // Close the underlying connection (idempotent: isOpen guard).
       if (db.isOpen) db.close(); // node:sqlite close — guarded because a double-close would throw (server shutdown + test teardown can both call).
     }, // End of close.

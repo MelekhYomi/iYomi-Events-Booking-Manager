@@ -72,7 +72,7 @@ try { // The story; finally closes the server whatever happens.
   check('Signups issue tokens (201 ×4)', signupStatuses.every((status) => status === 201), signupStatuses.join('/')); // Identities ready (tokens stored).
 
   // 1) Organizer creates the event (draft) -------------------------------------------
-  const created = await call('POST', '/api/events', { user: 'org-demo', body: { title: 'Lagos Tech Meetup', city: 'Lagos', venue: 'Landmark Centre', startsAt: '2026-12-05T17:00:00Z' } }); // S02 via API.
+  const created = await call('POST', '/api/events', { user: 'org-demo', body: { title: 'Lagos Tech Meetup', city: 'Lagos', venue: 'Landmark Centre', startsAt: '2027-12-05T17:00:00.000Z' } }); // S02 via API (future-dated so Build 8's refund policy treats cancelling as ≥7 days out).
   check('POST /api/events -> 201 draft', created.status === 201 && created.data.status === 'draft', `id ${created.data.id}`); // Draft at birth, id minted.
   const eventId = created.data.id; // The event handle for every later call.
 
@@ -118,7 +118,7 @@ try { // The story; finally closes the server whatever happens.
   const cancelPaid = await call('POST', `/api/bookings/${adaBooking.data.reference}/cancel`, { user: 'ada' }); // Ada (paid) tries to cancel...
   const strangerRead = await call('GET', `/api/bookings/${adaBooking.data.reference}`, { user: 'bayo' }); // Bayo reads Ada's booking...
   const anonymous = await call('GET', `/api/bookings/${adaBooking.data.reference}`); // No identity at all...
-  check('Paid cancel -> 409 INVALID_STATE; stranger read -> 404 (hidden); anonymous -> 401', cancelPaid.status === 409 && cancelPaid.data.error?.code === 'INVALID_STATE' && strangerRead.status === 404 && anonymous.status === 401); // Build 7 ownership contract in one beat (privacy 404).
+  check('Paid cancel -> refunded 100%; stranger read -> 404 (hidden); anonymous -> 401', cancelPaid.status === 200 && cancelPaid.data.status === 'refunded' && cancelPaid.data.refundCents === 1000000 && strangerRead.status === 404 && anonymous.status === 401); // Build 8 refund + Build 7 privacy in one beat.
 } finally { // Always shut the demo server down...
   await close(server); // ...so the script exits promptly (no hanging listener).
 } // End of try/finally.

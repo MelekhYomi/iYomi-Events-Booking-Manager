@@ -73,7 +73,11 @@ const STATUS_BY_CODE = {
   INVALID_TRANSITION: 409, // Booking state machine refused the move (Build 3's new code).
   SOLD_OUT: 409, // Capacity rule refused the booking (Build 1 code, wired now for Build 4).
   INVALID_STATE: 409, // Request clashes with current state (e.g. publish without tiers).
-  NOT_SOLD_OUT: 409, // Waitlist join attempted while seats remain (Build 1 code, wired for Build 8).
+  NOT_SOLD_OUT: 409, // Waitlist join attempted while seats remain (Build 8 joining rules).
+  ALREADY_ON_WAITLIST: 409, // Duplicate active waitlist entry for the tier (Build 8).
+  OFFER_EXPIRED: 409, // Accepting an offer past its deadline (Build 8).
+  EVENT_STARTED: 409, // Refund requested after the event started (Build 8 policy).
+  BOOKING_EXPIRED: 409, // Paying a booking whose hold lapsed (Build 8 expiry).
 }; // End of the code->status map.
 
 // MAX_BODY_BYTES: the largest JSON body we will read (1 MB). Bodies beyond

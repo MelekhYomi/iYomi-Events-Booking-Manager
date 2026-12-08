@@ -40,7 +40,7 @@ function searchCriteria(query) {
 
 // registerApiRoutes(router, {eventService, bookingService, authService, authSecret, now}):
 // attach every endpoint + its guard to the router. Returns the router.
-export function registerApiRoutes(router, { eventService, bookingService, authService, authSecret, now }) {
+export function registerApiRoutes(router, { eventService, bookingService, authService, authSecret, waitlistService, now }) {
   const { optionalUser, requireUser, requireRole } = createGuards({ authSecret, now }); // Guard trio bound to this server's secret/clock (now may be undefined -> guards default Date.now).
 
   // --- Accounts (S01): anyone may attempt signup/login; me needs a token ------
@@ -104,10 +104,32 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     status: 200, // State change (declined -> 402 via shell map).
     body: await bookingService.pay(requireRole(request, 'attendee'), params.reference, body), // Machine + gateway in service.
   })); // End of POST pay.
-  router.post('/api/bookings/:reference/cancel', async ({ request, params }) => ({ // CANCEL unpaid (attendee-owner).
-    status: 200, // State change (paid -> 409 INVALID_STATE until Build 8 refunds).
-    body: await bookingService.cancel(requireRole(request, 'attendee'), params.reference), // Release-exactly-once in service.
+  router.post('/api/bookings/:reference/cancel', async ({ request, params }) => ({ // CANCEL booking (attendee-owner): pending free, paid refunded by policy (Build 8).
+    status: 200, // State change (response carries refundCents/refundPercent from Build 8).
+    body: await bookingService.cancel(requireRole(request, 'attendee'), params.reference), // CAS exactly-once + refund in service.
   })); // End of POST cancel.
+  router.get('/api/bookings/:reference/refund-quote', async ({ request, params }) => ({ // REFUND QUOTE (attendee-owner): preview before confirming a cancel.
+    status: 200, // Read.
+    body: await bookingService.refundQuote(requireRole(request, 'attendee'), params.reference), // Same pure policy as cancel (no mutation).
+  })); // End of GET refund-quote.
+
+  // --- Waitlist (S11/S12, Build 8): attendee queue + timed offers -------------------------
+  router.post('/api/waitlist', async ({ request, body }) => ({ // JOIN the waitlist for a sold-out tier.
+    status: 201, // Created -> 201.
+    body: await waitlistService.join(requireRole(request, 'attendee'), body), // NOT_SOLD_OUT / ALREADY_ON_WAITLIST in service.
+  })); // End of POST /api/waitlist.
+  router.get('/api/waitlist/me', async ({ request }) => ({ // MY waitlist entries (waiting + offered, enriched).
+    status: 200, // Read.
+    body: { entries: await waitlistService.listMine(requireRole(request, 'attendee')) }, // {entries:[...]} envelope (offers drive My Tickets' accept UI).
+  })); // End of GET /api/waitlist/me.
+  router.post('/api/waitlist/:id/accept', async ({ request, params }) => ({ // ACCEPT an offer -> pending booking (seats already held).
+    status: 201, // A booking is created -> 201.
+    body: await waitlistService.accept(requireRole(request, 'attendee'), params.id), // OFFER_EXPIRED past deadline (service).
+  })); // End of POST accept.
+  router.post('/api/waitlist/:id/decline', async ({ request, params }) => ({ // DECLINE an offer / leave the line.
+    status: 200, // State change (entry returned).
+    body: await waitlistService.decline(requireRole(request, 'attendee'), params.id), // Offered seats release + pass onward in service.
+  })); // End of POST decline.
 
   return router; // Hand the wired router back (server.js passes it to the shell).
 } // End of registerApiRoutes().

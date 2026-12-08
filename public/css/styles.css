@@ -481,3 +481,25 @@ body {
   .org-event { flex-direction: column; align-items: stretch; } /* Rows stack facts over actions. */
   .org-event-actions { grid-template-columns: 1fr 1fr; } /* Side-by-side actions when stacked. */
 } /* End of dashboard responsive. */
+
+/* --- Build 8: waitlist panel, seat offers, refund-confirm cancel --------------------------- */
+/* Waitlist panel under the tiers: dashed invitation surface for sold-out tiers. */
+.waitlist-panel { margin-top: 22px; border: 2px dashed var(--line); border-radius: var(--radius); background: rgba(255, 255, 255, 0.65); padding: 20px 22px; } /* Invitation surface. */
+.waitlist-panel h3 { font-family: var(--font-display); font-size: 1.25rem; margin: 0 0 6px; } /* Panel head. */
+.waitlist-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; } /* Sold-out tier rows. */
+.waitlist-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; } /* One queued tier row. */
+.waitlist-tier { font-weight: 700; flex: 1; } /* Tier name+price leads the row. */
+.join-status { color: var(--muted); font-size: 0.9rem; width: 100%; } /* Outcome line wraps under the row content. */
+
+/* Seat-offer cards on My Tickets: amber spine = act within the deadline. */
+.offer-card { border-left-color: var(--amber); } /* Amber left spine (ticket-card base sets coral). */
+.offer-countdown { font-variant-numeric: tabular-nums; font-weight: 800; color: #8a5a00; background: #fff3e2; border: 1px solid #f5ddae; border-radius: 10px; padding: 8px 12px; text-align: center; margin: 12px 0; } /* Deadline pill (tabular figures). */
+.waiting-line { color: var(--muted); font-size: 0.92rem; margin: 4px 2px 0; } /* Quiet waiting summary. */
+
+/* Ticket card actions + cancel-confirm block. */
+.ticket-actions { margin-top: 14px; } /* Action slot under the stub facts. */
+.cancel-quote { font-weight: 600; margin: 0 0 10px; } /* Refund preview line. */
+.cancel-actions { display: flex; gap: 10px; flex-wrap: wrap; } /* Confirm/keep + accept/decline rows (shared). */
+
+/* Refunded badge: plum (closed-with-money-back reads differently from grey cancelled). */
+.badge-refunded { background: var(--ink-soft); color: #ffffff; } /* Plum refunded state. */
