@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- VibeGate · public/tickets.html · Build 7 — My Tickets (S13: only your bookings). -->
+<!-- COMMENTING STANDARD: every meaningful line/section is commented (see src/domain/errors.js). -->
+<html lang="en">
+  <!-- Head: charset/viewport/title + shared stylesheet. -->
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My Tickets | VibeGate</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <!-- Body: header frame + tickets main (rendered by pages/tickets.js). -->
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">VibeGate</a>
+      <div class="header-right">
+        <span class="header-tag">Build 7 · Connected app</span>
+        <span id="sessionNav" class="session-nav"></span>
+      </div>
+    </header>
+    <!-- Tickets main: narrow reading column (ticket cards stack). -->
+    <main class="auth-main">
+      <h1>My Tickets</h1>
+      <!-- Status line: loading / count / errors (role=status announces). -->
+      <p id="ticketsStatus" class="status-line" role="status">Loading your tickets…</p>
+      <!-- Ticket list mount: tickets.js renders one card per booking here. -->
+      <div id="ticketsList" class="ticket-list"></div>
+      <!-- Empty state: no bookings yet (unhidden by JS when the list is empty). -->
+      <div id="ticketsEmpty" class="empty-state" hidden>
+        <p>No tickets yet — your paid bookings will appear here.</p>
+        <p><a class="btn btn-primary" href="/">Browse events</a></p>
+      </div>
+    </main>
+    <footer class="site-footer">
+      <p>VibeGate — only you can see your tickets (Build 7).</p>
+    </footer>
+    <!-- Tickets behaviour (module: auth guard, role routing, list render). -->
+    <script type="module" src="/js/pages/tickets.js"></script>
+  </body>
+</html>

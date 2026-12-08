@@ -9,6 +9,9 @@
 // so an event title like "<script>…" renders as inert text, not markup (XSS-safe by construction).
 // =============================================================================
 
+// Session helpers — the header nav renders Login vs account state from here.
+import { clearSession, getUser } from './session.js';
+
 // el(tag, props, children): create an element with attributes/listeners/children.
 //   el('a', {href:'/event?id=1', class:'card-link', text:'Read more'}, [])
 //   el('li', {class:'card'}, [childNode, 'plain text child'])
@@ -75,6 +78,25 @@ export function mergeSort(items, compare) {
   while (ri < right.length) { merged.push(right[ri]); ri += 1; } // Drain right tail.
   return merged; // New sorted array.
 } // End of mergeSort().
+
+// initSessionNav(container): fill a header <span id="sessionNav"> from the
+// stored session — "Log in" when anonymous; name/role + My Tickets +
+// (organizer) Dashboard + Log out when signed in. Every page calls this so
+// the frame stays identical while auth state changes underneath it.
+export function initSessionNav(container) {
+  if (!container) return; // Pages without the placeholder simply skip (defensive).
+  clear(container); // Rebuild from current session state every call.
+  const user = getUser(); // Stored public profile (null when logged out).
+  if (!user) { // Anonymous: one quiet link...
+    container.append(el('a', { class: 'nav-link', href: '/login.html', text: 'Log in' })); // ...to the login/signup page.
+    return; // Done.
+  } // End of anonymous branch.
+  const bits = [el('span', { class: 'nav-user', text: `${user.name || user.email} · ${user.role}` })]; // Who-you-are chip...
+  bits.push(el('a', { class: 'nav-link', href: '/tickets.html', text: 'My Tickets' })); // ...tickets link (all roles land somewhere sensible)...
+  if (user.role === 'organizer') bits.push(el('a', { class: 'nav-link', href: '/organizer.html', text: 'Dashboard' })); // ...dashboard only for organizers...
+  bits.push(el('button', { class: 'nav-link nav-logout', type: 'button', text: 'Log out', onclick: () => { clearSession(); location.href = '/'; } })); // ...and logout (clears + home).
+  container.append(...bits); // Paint the signed-in cluster.
+} // End of initSessionNav().
 
 // formatCountdown(totalSeconds): 600 -> "10:00" (mm:ss, clamped at zero).
 export function formatCountdown(totalSeconds) {

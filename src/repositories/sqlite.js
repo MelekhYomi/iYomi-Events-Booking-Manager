@@ -26,6 +26,19 @@ function withoutNulls(record) {
   return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== null)); // Keep every non-null entry (0 and '' are real values and survive).
 } // End of withoutNulls().
 
+// toUser(row): users row -> account record (INTERNAL: includes passwordHash);
+// miss -> undefined. Bare rows (pre-signup FK parents) map with NULL fields —
+// authService's publicUser() is the only path that reaches API responses.
+function toUser(row) {
+  return row && { // Miss short-circuit, as everywhere below.
+    id: row.id, // Primary key.
+    name: row.name, // Display name (NULL on bare rows).
+    email: row.email, // Login email (NULL on bare rows).
+    role: row.role, // attendee|organizer|staff (NULL on bare rows).
+    passwordHash: row.password_hash, // scrypt hash (NULL on bare rows) — never serialised publicly.
+  }; // End of mapped user.
+} // End of toUser().
+
 // toEvent(row): events row (snake_case) -> event record (camelCase); miss -> undefined.
 function toEvent(row) {
   return row && { // Falsy row (undefined on a miss) short-circuits to undefined — services treat both as "not found".
@@ -76,6 +89,9 @@ function toBooking(row) {
 export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
   const sql = { // The prepared-statement table (created once per repository).
     ensureUser: db.prepare('INSERT OR IGNORE INTO users (id) VALUES (?)'), // Bare user row for a new actor id (FK parent for events/bookings) — OR IGNORE = already-known ids are fine.
+    insertUser: db.prepare('INSERT INTO users (id, name, email, role, password_hash) VALUES (?, ?, ?, ?, ?)'), // New account row (UNIQUE email enforced by schema).
+    findUserByEmail: db.prepare('SELECT * FROM users WHERE email = ?'), // One account by email (UNIQUE index; NULL emails never match).
+    findUserById: db.prepare('SELECT * FROM users WHERE id = ?'), // One account by id.
     insertEvent: db.prepare('INSERT INTO events (id, organizer_id, title, city, venue, starts_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)'), // New event row (parameter order matches the column list).
     findEvent: db.prepare('SELECT * FROM events WHERE id = ?'), // One event by id (undefined on miss).
     updateEvent: db.prepare('UPDATE events SET title = ?, city = ?, venue = ?, starts_at = ?, status = ? WHERE id = ?'), // Replace mutable fields by id (id/organizer immutable through the repo).
@@ -104,6 +120,16 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
   const findBooking = (reference) => toBooking(sql.findBookingByReference.get(reference)); // One row -> camelCase booking (or undefined).
 
   return { // The repository interface — method-for-method parity with memory.js.
+    async insertUser(user) { // Store a new account (hash already computed by authService).
+      sql.insertUser.run(user.id, user.name, user.email, user.role, user.passwordHash); // Bind fields (UNIQUE email throws here on a signup race — authService maps it to EMAIL_TAKEN).
+      return toUser(sql.findUserById.get(user.id)); // Return the stored shape (internal record incl. hash).
+    }, // End of insertUser.
+    async findUserByEmail(email) { // Fetch one account by email (undefined on miss).
+      return toUser(sql.findUserByEmail.get(email)); // Indexed lookup + map.
+    }, // End of findUserByEmail.
+    async findUserById(id) { // Fetch one account by id (undefined on miss).
+      return toUser(sql.findUserById.get(id)); // Primary-key lookup + map.
+    }, // End of findUserById.
     async insertEvent(event) { // Store a new event (ensuring its organizer row exists first).
       sql.ensureUser.run(event.organizerId); // Bare FK parent: x-user-id actors have no users row until Build 7 signup (INSERT OR IGNORE makes repeats harmless).
       sql.insertEvent.run(event.id, event.organizerId, event.title, event.city, event.venue, event.startsAt, event.status); // Bind fields as DATA (? placeholders — injection-proof by construction).

@@ -19,8 +19,11 @@
     <header class="site-header">
       <!-- Brand home link (text wordmark, zero image assets). -->
       <a class="brand" href="/">VibeGate</a>
-      <!-- Context pill: tells the visitor this frontend is running on mock data until Build 7. -->
-      <span class="header-tag">Build 6 · Mock data preview</span>
+      <!-- Right cluster: build pill + session nav (filled by ui.js from the stored session). -->
+      <div class="header-right">
+        <span class="header-tag">Build 7 · Connected app</span>
+        <span id="sessionNav" class="session-nav"></span>
+      </div>
     </header>
     <!-- Home main column (wide variant: card grid needs more than the prose measure). -->
     <main class="home-main">
@@ -87,7 +90,7 @@
     </main>
     <!-- Footer: honest build context (mock now, real API in Build 7) + money note. -->
     <footer class="site-footer">
-      <p>VibeGate frontend preview — catalogue data is mocked in Build 6; the real API connects in Build 7. Prices in whole naira/kobo, never decimals.</p>
+      <p>VibeGate — live data from the real API (Build 7). Prices in whole naira/kobo, never decimals.</p>
     </footer>
     <!-- Home page behaviour (module: deferred until the DOM above exists). -->
     <script type="module" src="/js/pages/home.js"></script>

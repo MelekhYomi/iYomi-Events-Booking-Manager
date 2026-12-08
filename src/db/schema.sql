@@ -16,10 +16,11 @@
 -- name/email/role/password_hash for real. Nullable-by-design until then:
 -- UNIQUE email still allows many NULL emails in SQLite (NULLs never equal).
 CREATE TABLE IF NOT EXISTS users (
-  id     TEXT PRIMARY KEY,                                        -- The identity: x-user-id today, account id from Build 7.
+  id     TEXT PRIMARY KEY,                                        -- The identity: account id (bare rows pre-Build 7, real accounts after).
   name   TEXT,                                                    -- Display name (NULL for bare pre-signup rows).
   email  TEXT UNIQUE,                                             -- Login email (NULL until signup; UNIQUE among real accounts).
-  role   TEXT CHECK (role IN ('organizer', 'attendee', 'staff')) -- One of the three roles; NULL passes CHECK (unknown != wrong).
+  role   TEXT CHECK (role IN ('attendee', 'organizer', 'staff')), -- One of the three roles; NULL passes CHECK (unknown != wrong).
+  password_hash TEXT                                              -- scrypt$<salt>$<hash> (Build 7); NULL for bare rows. NEVER return this via the API.
 );
 
 -- Events. organizer_id is a real FK into users (bare rows make it satisfiable).

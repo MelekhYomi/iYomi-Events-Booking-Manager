@@ -48,17 +48,17 @@ function toPublicBooking(booking) {
 // `now` is an injectable clock (default: real time) so tests can pin
 // timestamps deterministically — Build 8 formalises this into lib/clock.js.
 export function createBookingService({ repository, paymentGateway, now = () => new Date() }) {
-  // getOwnBooking(actorId, reference): fetch a booking + ownership, or refuse.
-  // Order is deliberate: actor already validated by caller; unknown reference
-  // -> NOT_FOUND; somebody else's booking -> FORBIDDEN (Build 4's documented
-  // choice; Build 7 tightens reads to NOT_FOUND for privacy).
-  async function getOwnBooking(actorId, reference) {
+  // getOwnBooking(actor, reference): fetch a booking + ownership, or refuse.
+  // Build 7 privacy rule (S13): unknown reference AND somebody else's booking
+  // are BOTH NOT_FOUND with the same message — the API never confirms that
+  // another person's booking exists, let alone reveals it. (Build 4 answered
+  // FORBIDDEN here; the tightening to NOT_FOUND is the documented evolution.)
+  async function getOwnBooking(actor, reference) {
     const normalized = String(reference ?? '').trim().toUpperCase(); // References are minted UPPERCASE; accepting any case typed by a human ("ab12cd34") costs one normalisation.
-    const booking = await repository.findBookingByReference(normalized); // O(1) reference lookup (Build 1's Map, via the repository).
-    if (!booking) throw new DomainError('NOT_FOUND', 'Booking not found'); // No such reference (404).
-    if (booking.userId !== actorId) { // Found — but it is NOT yours.
-      throw new DomainError('FORBIDDEN', 'Only the person who made this booking can do that'); // 403 (Build 4 contract; see header note).
-    } // End of ownership guard.
+    const booking = await repository.findBookingByReference(normalized); // O(1) reference lookup (Build 1's Map via memory repo; UNIQUE index via SQLite).
+    if (!booking || booking.userId !== actor.id) { // Missing OR not yours: indistinguishable on purpose (see header).
+      throw new DomainError('NOT_FOUND', 'Booking not found'); // 404 either way (S13).
+    } // End of ownership+existence guard.
     return booking; // Your booking record (a copy — mutate-then-update is the flow).
   } // End of getOwnBooking().
 
@@ -74,9 +74,9 @@ export function createBookingService({ repository, paymentGateway, now = () => n
   } // End of uniqueReference().
 
   return { // The service interface routes call.
-    // book(actorId, input): create a PENDING booking holding `quantity` seats (S06).
-    async book(actorId, input) {
-      const userId = requireActor(actorId); // Identity (401) — bookings always have an owner.
+    // book(actor, input): create a PENDING booking holding `quantity` seats (S06).
+    async book(actor, input) {
+      const userId = requireActor(actor).id; // Identity (401) — bookings always have an owner (token subject).
       if (input === null || typeof input !== 'object' || Array.isArray(input)) { // Body must be a JSON object...
         throw new DomainError('VALIDATION', 'Request body must be a JSON object'); // ...else 400 before field reads.
       } // End of shape guard.
@@ -114,10 +114,10 @@ export function createBookingService({ repository, paymentGateway, now = () => n
       } // End of insert guard.
     }, // End of book.
 
-    // listMine(actorId): the caller's own bookings, newest first, each enriched
+    // listMine(actor): the caller's own bookings, newest first, each enriched
     // with its event essentials + tier name so a ticket list needs no extra calls.
-    async listMine(actorId) {
-      const bookings = await repository.listBookingsForUser(requireActor(actorId)); // Identity (401), then ONLY their bookings (repository-filtered).
+    async listMine(actor) {
+      const bookings = await repository.listBookingsForUser(requireActor(actor).id); // Identity (401), then ONLY their bookings (repository-filtered — S13).
       return Promise.all(bookings.map(async (booking) => { // Enrich concurrently (order preserved by Promise.all).
         const [event, tier] = await Promise.all([repository.findEvent(booking.eventId), repository.findTier(booking.tierId)]); // Fetch parents (copies or undefined).
         return { // The enriched public booking...
@@ -128,14 +128,14 @@ export function createBookingService({ repository, paymentGateway, now = () => n
       })); // End of enrichment.
     }, // End of listMine.
 
-    // getBooking(actorId, reference): read your own booking by reference.
-    async getBooking(actorId, reference) {
-      return toPublicBooking(await getOwnBooking(requireActor(actorId), reference)); // Identity -> fetch+ownership -> public view.
+    // getBooking(actor, reference): read your own booking by reference.
+    async getBooking(actor, reference) {
+      return toPublicBooking(await getOwnBooking(requireActor(actor), reference)); // Identity -> fetch+ownership (404 either way) -> public view.
     }, // End of getBooking.
 
-    // pay(actorId, reference, input): pay a PENDING booking with a mock token (S07).
-    async pay(actorId, reference, input) {
-      const booking = await getOwnBooking(requireActor(actorId), reference); // Identity -> fetch (404) -> ownership (403).
+    // pay(actor, reference, input): pay a PENDING booking with a mock token (S07).
+    async pay(actor, reference, input) {
+      const booking = await getOwnBooking(requireActor(actor), reference); // Identity -> fetch+ownership (404 either way, S13).
       assertTransition(booking.status, 'paid'); // State machine FIRST: cancelled/paid bookings are refused BEFORE any money code runs (double-pay impossible here).
       const paymentToken = requireText(input?.paymentToken, 'paymentToken'); // A token must be supplied (VALIDATION if blank/missing; input?. tolerates a missing body).
       const charge = await paymentGateway.charge({ amountCents: booking.amountCents, paymentToken, idempotencyKey: booking.reference }); // Charge via the gateway ONLY (it never sees a card number); reference = idempotency key (gateway charges once per booking even on retries/races past the guard above).
@@ -146,11 +146,11 @@ export function createBookingService({ repository, paymentGateway, now = () => n
       return toPublicBooking(await repository.updateBooking(paid)); // Persist + public view (chargeId stripped by toPublicBooking).
     }, // End of pay.
 
-    // cancel(actorId, reference): cancel an UNPAID booking, releasing its seats (Build 4 policy).
+    // cancel(actor, reference): cancel an UNPAID booking, releasing its seats (Build 4 policy).
     // Paid bookings: the machine ALLOWS paid->cancelled (the Build 8 refund path), but
     // Build 4 policy refuses with INVALID_STATE until refunds exist — stated in the error.
-    async cancel(actorId, reference) {
-      const booking = await getOwnBooking(requireActor(actorId), reference); // Identity -> fetch (404) -> ownership (403).
+    async cancel(actor, reference) {
+      const booking = await getOwnBooking(requireActor(actor), reference); // Identity -> fetch+ownership (404 either way, S13).
       assertTransition(booking.status, 'cancelled'); // Machine guard: already-cancelled (final) -> INVALID_TRANSITION; pending/paid pass this line...
       if (booking.status !== 'pending') { // ...so reaching here with non-pending means PAID specifically...
         throw new DomainError('INVALID_STATE', 'Only unpaid bookings can be cancelled for now'); // ...Build 4 policy: refunds arrive in Build 8 (409 INVALID_STATE, seats untouched).

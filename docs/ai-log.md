@@ -401,10 +401,71 @@ what you found. Your instructor will read this.
 
 ## Build 7
 
-### Prompt 1: Build 7 prompt (docs/build-7.md)
-- **What I asked:**
-- **What came back:**
-- **What was wrong (or "nothing"):**
+### Prompt 1: Build 7 prompt (docs/build-7.md) + connected frontend
+- **What I asked:** Build 7 in plain JavaScript (no packages): scrypt
+  password hashing + HS256 tokens in `src/lib/` (`node:crypto`, random
+  salt, constant-time compares, alg pinned, expiring, secret from env);
+  `authService` (signup ≥8-char passwords + role whitelist, uniform
+  INVALID_CREDENTIALS login with dummy-hash timing, EMAIL_TAKEN,
+  `/api/auth/me`); `src/http/guards.js` (`requireUser`/`requireRole`/
+  `optionalUser`) replacing `x-user-id` EVERYWHERE with Bearer tokens;
+  organizer ownership → FORBIDDEN, attendee booking privacy → NOT_FOUND
+  (S13); frontend: `js/api.js` swapped mock→fetch (same exports/shapes),
+  `js/session.js`, new `login.html` (login+signup), `tickets.html`
+  (My Tickets), `organizer.html` (create/tier/publish dashboard), header
+  session nav; tests for signup/login/bad+expired+tampered tokens,
+  wrong-role, and cross-attendee reads. Standing rules: line comments
+  everywhere, renderable showcase (`npm start` browser flow).
+- **What came back:** all of it — `lib/password.js` (`scrypt$salt$hash`),
+  `lib/token.js` (verify returns null on ANY fault: shape/alg/signature/
+  expiry), `services/authService.js` (publicUser whitelist — hash can
+  never serialise), users in BOTH repositories (+ `password_hash` schema
+  column with a `connection.js` ALTER-TABLE migration for pre-Build-7 DB
+  files), services refactored from string actors to verified token actors
+  (`{id, role}` — seed/oversell/tests updated to match), routes role-gated
+  (organizer write verbs, attendee booking verbs, optionalUser only for
+  event reads), `listOwnEvents` + `GET /api/my/events`, `401/403/409`
+  auth codes in the shell map, frontend pages above with loading/error/
+  empty states and role-based landing. `mockData.js` + `mockApi.test.js`
+  deleted (retired with the mock); `frontendApi.test.js` proves the seam
+  against the real server; `demo-build4` updated to signup+tokens;
+  `demo-build6` seam checks updated (fetch present, no innerHTML).
+  **Browser-verified end to end:** organizer signup → dashboard → create
+  draft → add ₦5,000×50 tier → Publish → logout → attendee signup →
+  book ×2 (₦10,000) → pay 4242… → “You're booked!” → My Tickets shows
+  the paid ticket (and the earlier pending attempt, correctly labelled
+  after a copy fix — see below).
+- **What was wrong (or "nothing"):** Real bug caught ONLY by the visual
+  E2E: checkout failed `paymentToken is required` because `event.js`
+  reads `api.SUCCESS_TOKEN`, which the new fetch `api.js` didn't export
+  (the Build 6 mock did) — Node tests used literal token strings and
+  sailed past it. Fixed by exporting the constants from `api.js` +
+  regression assertions in `frontendApi.test.js`; re-ran the browser flow
+  to green. Also caught in screenshots: My Tickets labelled a *pending*
+  booking “Paid ₦…” — amount line is now status-aware. Design decisions
+  worth the assessor's attention: (1) booking privacy tightened
+  FORBIDDEN→NOT_FOUND (Build 4 answered 403; existence itself is now
+  hidden — tests updated in `api.test.js` + demo); (2) login failures are
+  byte-identical for unknown-email vs wrong-password, with a dummy scrypt
+  verification on the unknown path so timing doesn't oracle either;
+  (3) role gates live in routes (HTTP edge) while ownership lives in
+  services — both enforced, neither duplicated; (4) `AUTH_SECRET` unset →
+  random per-boot secret + startup warning (class-demo friendly, honest
+  about logins dying on restart); (5) real bookings carry no `holdUntil`
+  (expiry is Build 8), so the checkout countdown degrades to a static
+  “seats held” message instead of inventing a deadline; (6) schema
+  migration via PRAGMA table_info + ALTER (CREATE IF NOT EXISTS never
+  adds columns to existing files — the seeded DB upgrades in place).
+  Verified: `npm test` 111/111; `demo:build4` + `demo:build6` green on
+  tokens; full browser flow above (server stopped after).
+- **Rules I was unsure about:** whether signup should require a name
+  (kept required via the shared text rule — identifiers in tickets/
+  dashboard read better with one; login needs none); whether staff should
+  be selectable at signup (yes — the prompt's role list includes staff,
+  and Build 9's check-in needs staff accounts to exist; tickets page
+  routes staff to an honest “arrives in Build 9” notice meanwhile);
+  whether `GET /api/auth/me` should return the user bare or enveloped
+  (chose `{user}` envelope, consistent with signup/login responses).
 
 ## Build 8
 

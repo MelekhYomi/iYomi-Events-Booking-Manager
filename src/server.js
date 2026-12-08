@@ -21,8 +21,11 @@ import { createAppServer } from './http/app.js';
 // Router — the route table (router.js) this server dispatches through.
 import { Router } from './http/router.js';
 
-// PORT + DATABASE_PATH — validated environment config (config.js).
-import { DATABASE_PATH, PORT } from './config.js';
+// PORT + DATABASE_PATH + AUTH_SECRET — validated environment config (config.js).
+import { AUTH_SECRET, DATABASE_PATH, PORT } from './config.js';
+
+// randomBytes — per-boot fallback signing secret when AUTH_SECRET is unset (dev only).
+import { randomBytes } from 'node:crypto';
 
 // createSqliteRepository — the Build 5 default data store (file-backed SQLite
 // behind the same async interface as memory.js; services untouched by the swap).
@@ -36,7 +39,10 @@ import { createMockPaymentGateway } from './lib/mockPaymentGateway.js';
 import { createEventService } from './services/eventService.js';
 import { createBookingService } from './services/bookingService.js';
 
-// registerApiRoutes — attaches every REST endpoint to a router (translation only).
+// createAuthService — accounts (Build 7): signup/login/me over the repository.
+import { createAuthService } from './services/authService.js';
+
+// registerApiRoutes — attaches every REST endpoint to a router (translation + guards).
 import { registerApiRoutes } from './http/routes.js';
 
 // createVibeGateServer(options): THE composition root — build a configured,
@@ -46,12 +52,14 @@ import { registerApiRoutes } from './http/routes.js';
 export function createVibeGateServer({
   repository = createSqliteRepository({ path: DATABASE_PATH }), // Default data store: the persistent SQLite file (tests inject ':memory:' or memory repos).
   paymentGateway = createMockPaymentGateway(), // Default payments: the mock provider (tok_success/tok_declined).
+  authSecret = AUTH_SECRET ?? randomBytes(32).toString('hex'), // Token signing secret: env in real deployments; random per-boot fallback for class demos (logins reset on restart — warned in startServer).
   router = new Router(), // Default route table (routes registered below).
   publicDirectory, // Static root override for tests; undefined -> app.js default (public/).
 } = {}) {
   const eventService = createEventService({ repository }); // Event rules over the injected repository.
   const bookingService = createBookingService({ repository, paymentGateway }); // Booking rules over repository + gateway.
-  registerApiRoutes(router, { eventService, bookingService }); // Attach all endpoints to the router (returns it; wiring side-effect is the point).
+  const authService = createAuthService({ repository, authSecret }); // Account rules over the same repository + signing secret.
+  registerApiRoutes(router, { eventService, bookingService, authService, authSecret }); // Attach all endpoints + guards to the router (returns it; wiring side-effect is the point).
   const server = createAppServer({ router, publicDirectory }); // The HTTP shell (adds /health if absent) — server, not yet listening.
   server.on('close', () => repository.close?.()); // On shutdown, close the data store too (SQLite file handles flush/release; memory close is a no-op).
   return server; // The wired server (listening is startServer's job, or the caller's in tests).
@@ -65,6 +73,7 @@ export function startServer(port = PORT) {
   server.listen(port, () => { // Begin accepting connections; callback fires once bound...
     console.log(`🎟️  VibeGate listening on http://localhost:${port}`); // ...tell the developer exactly where to point the browser...
     console.log(`   Health check: http://localhost:${port}/health`); // ...and the one URL that proves the server is alive.
+    if (!AUTH_SECRET) console.log('   AUTH_SECRET is not set: logins end when the server restarts (set one for real deployments).'); // Honest dev-mode warning (per-boot random secret).
   }); // End of listen.
   const shutDown = () => server.close(() => process.exit(0)); // Close gracefully (finish in-flight responses), then exit 0.
   process.once('SIGINT', shutDown); // Ctrl-C (dev terminals) — once only: a second Ctrl-C during shutdown still force-quits.

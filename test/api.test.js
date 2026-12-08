@@ -31,16 +31,19 @@ function close(server) {
   return new Promise((resolvePromise) => server.close(resolvePromise)); // Callback -> promise.
 } // End of close().
 
-// Suite state: server + base URL (assigned in before()).
+// Suite state: server + base URL + issued tokens (assigned in before()).
 let server; // The API server under test.
 let base; // http://127.0.0.1:<ephemeral>.
+const TOKENS = {}; // test identity key ('org-1','ada','bayo','org-2') -> signed token from signup.
+const USER_IDS = {}; // test identity key -> account id from signup (organizerId assertions).
 
 // call(method, path, {user, body}): one API request; resolves {status, data}.
-// `user` sends the x-user-id header (omit user entirely for the 401 cases);
-// `body` is JSON-encoded when present. data is parsed JSON when possible.
+// `user` is a test identity KEY ('org-1', 'ada'...) translated to its Bearer
+// token (Build 7: x-user-id retired — tokens issued in before() via signup).
+// Omit `user` entirely for the 401 cases. `body` is JSON-encoded when present.
 async function call(method, path, { user, body } = {}) {
   const headers = {}; // Request headers being built for this call.
-  if (user !== undefined) headers['x-user-id'] = user; // Identity header only when the test supplies a caller.
+  if (user !== undefined) headers.authorization = `Bearer ${TOKENS[user]}`; // Verified-token identity (mapped from the test key).
   if (body !== undefined) headers['content-type'] = 'application/json'; // JSON body marker (shell parses only application/json).
   const response = await fetch(`${base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }); // Real HTTP request to the listening server.
   const text = await response.text(); // Read the whole body as text first (parse errors surface as test failures, not hangs)...
@@ -82,10 +85,21 @@ async function makePublished(organizer = 'org-1', { tiers = [{ name: 'General', 
 
 // Suite: Build 4 API behaviour, story by story.
 describe('REST API (Build 4)', () => {
-  // Fixture: one full-stack server (memory repo + mock gateway) for the suite.
+  // Fixture: one full-stack server for the suite (+ one account per test identity).
   before(async () => {
-    server = createVibeGateServer({ repository: createSqliteRepository({ path: ':memory:' }) }); // Production wiring over a throwaway SQLite DB (each suite run starts empty, no file touched).
+    server = createVibeGateServer({ repository: createSqliteRepository({ path: ':memory:' }), authSecret: 'test-auth-secret-16chars' }); // Production wiring over a throwaway SQLite DB with a fixed test signing secret.
     base = `http://127.0.0.1:${await listen(server)}`; // Ephemeral loopback base for fetch calls.
+    const signup = async (key, email, role) => { // Register one test identity via the REAL signup endpoint...
+      const response = await fetch(`${base}/api/auth/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: key, email, password: 'password123', role }) }); // ...with a valid password...
+      const data = await response.json(); // ...and its issued pair.
+      assert.equal(response.status, 201); // Fixture precondition: signup must work.
+      TOKENS[key] = data.token; // Remember the token for call()'s Bearer mapping...
+      USER_IDS[key] = data.user.id; // ...and the account id (organizerId expectations).
+    }; // End of signup helper.
+    await signup('org-1', 'org1@test.dev', 'organizer'); // Organizer one (owns most fixture events).
+    await signup('org-2', 'org2@test.dev', 'organizer'); // Organizer two (the stranger in ownership tests).
+    await signup('ada', 'ada@test.dev', 'attendee'); // Attendee Ada.
+    await signup('bayo', 'bayo@test.dev', 'attendee'); // Attendee Bayo (the other party).
   }); // End of before().
 
   // Teardown: close the server so the test process exits promptly.
@@ -99,7 +113,7 @@ describe('REST API (Build 4)', () => {
       const result = await call('POST', '/api/events', { user: 'org-1', body: { title: 'Lagos Tech Meetup', city: 'Lagos', venue: 'Landmark Centre', startsAt: '2026-12-05T17:00:00Z' } }); // Happy-path creation as org-1.
       assert.equal(result.status, 201); // Created.
       assert.equal(result.data.status, 'draft'); // Starts as a draft (not public until S04 publish).
-      assert.equal(result.data.organizerId, 'org-1'); // Owned by the x-user-id caller.
+      assert.equal(result.data.organizerId, USER_IDS['org-1']); // Owned by the token's account (Build 7 identity).
       assert.ok(result.data.id); // Server minted an id.
       assert.deepEqual(result.data.tiers, []); // No tiers yet (summary view).
     }); // End of case.
@@ -271,14 +285,14 @@ describe('REST API (Build 4)', () => {
 
   // --- Ownership + cancelling unpaid (Build 4 contract, tightened in Build 7) ----------------------
   describe('ownership and cancel', () => {
-    it('only the booker can read/pay/cancel (403); unknown reference is 404', async () => {
+    it('only the booker can read/pay/cancel (404 privacy); unknown reference is 404', async () => {
       const { tiers } = await makePublished('org-1', { tiers: [{ name: 'General', priceCents: 100000, capacity: 10 }] }); // Bookable show...
       const booked = await call('POST', '/api/bookings', { user: 'ada', body: { tierId: tiers[0].id, quantity: 1 } }); // Ada's booking...
       const reference = booked.data.reference; // ...referenced by handle.
-      assert.equal((await call('GET', `/api/bookings/${reference}`, { user: 'bayo' })).status, 403); // Bayo reading Ada's booking -> 403.
-      assert.equal((await call('POST', `/api/bookings/${reference}/pay`, { user: 'bayo', body: { paymentToken: 'tok_success' } })).status, 403); // Bayo paying it -> 403.
-      assert.equal((await call('POST', `/api/bookings/${reference}/cancel`, { user: 'bayo' })).status, 403); // Bayo cancelling it -> 403.
-      assert.equal(errorCode(await call('GET', `/api/bookings/${reference}`, { user: 'bayo' })), 'FORBIDDEN'); // Code shape verified once explicitly.
+      assert.equal((await call('GET', `/api/bookings/${reference}`, { user: 'bayo' })).status, 404); // Bayo reading Ada's booking -> 404 (S13: existence itself is hidden).
+      assert.equal((await call('POST', `/api/bookings/${reference}/pay`, { user: 'bayo', body: { paymentToken: 'tok_success' } })).status, 404); // Bayo paying it -> 404.
+      assert.equal((await call('POST', `/api/bookings/${reference}/cancel`, { user: 'bayo' })).status, 404); // Bayo cancelling it -> 404.
+      assert.equal(errorCode(await call('GET', `/api/bookings/${reference}`, { user: 'bayo' })), 'NOT_FOUND'); // Code shape verified once explicitly.
       const ghost = await call('GET', '/api/bookings/ZZZZZZZZ', { user: 'ada' }); // Unknown reference...
       assert.equal(ghost.status, 404); // ...404 NOT_FOUND.
     }); // End of case.

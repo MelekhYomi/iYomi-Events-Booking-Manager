@@ -15,10 +15,13 @@
 import * as api from '../api.js';
 
 // el/clear/formatters — safe DOM building + the one money/date formatting home.
-import { clear, el, formatCountdown, formatDate, formatMoney } from '../ui.js';
+import { clear, el, formatCountdown, formatDate, formatMoney, initSessionNav } from '../ui.js';
 
 // page: the mount point in event.html everything renders into.
 const page = document.querySelector('#page');
+
+// Header session nav (Build 7): paint Login vs account links immediately.
+initSessionNav(document.querySelector('#sessionNav'));
 
 // eventId: the ?id= query param identifying the event to show.
 const eventId = new URLSearchParams(location.search).get('id');
@@ -92,7 +95,7 @@ function renderEvent(notice = '') {
         el('h2', { text: 'Tickets' }), // Section head.
         el('p', { role: 'alert', class: 'error-text', id: 'pageNotice', text: notice }), // Reload notices (e.g. "page refreshed" after a raced sell-out).
         el('ul', { class: 'tier-list', id: 'tierList' }, event.tiers.map((tier) => tierCard(tier))), // One selectable card per tier.
-        el('p', { class: 'hold-note', text: 'Choosing tickets holds your seats for 10 minutes at checkout while you pay.' }), // Expectation-setting for the countdown.
+        el('p', { class: 'hold-note', text: 'Booking holds your seats while pending — pay to confirm them.' }), // Expectation-setting (hold expiry itself arrives in Build 8).
       ]), // End of tiers section.
       el('aside', { class: 'booking-panel', id: 'bookingPanel', 'aria-label': 'Booking', 'aria-live': 'polite' }), // Live region: panel swaps (summary/checkout/confirmed) announce politely.
     ]), // End of layout.
@@ -208,7 +211,7 @@ function renderSummary(panel) {
       totalEl, // ...live value (updateSummary owns it).
     ]), // End of total row.
     bookBtn, // The hold action.
-    el('p', { class: 'panel-note', text: 'Demo checkout: seats are held for 10 minutes while you pay. No real payment is taken.' }), // Honest mock framing.
+    el('p', { class: 'panel-note', text: 'Payment is mocked with test cards — no real money moves. Seats stay held while your booking is pending.' }), // Honest payment framing (real API, mock gateway).
   ); // End of summary panel.
   updateSummary(); // Initial validation/price pass (also disables Book when sold out... updateSummary enables when valid; sold-out max=0 keeps disabled via invalid branch).
   if (max === 0) bookBtn.disabled = true; // Sold-out/no-tier: Book stays disabled with its "Sold out" label (updateSummary's valid path can't enable here since value check fails at max 0... belt-and-braces explicit).
@@ -217,6 +220,11 @@ function renderSummary(panel) {
 // startCountdown(): tick toward booking.holdUntil every second (fixed-time math).
 function startCountdown() {
   clearInterval(countdownTimer); // One countdown at a time (a re-render must not stack timers).
+  if (!booking.holdUntil) { // Real API (Build 7+): pending bookings have no holdUntil (expiry job is Build 8) — show a static held message instead of a fake timer.
+    const elStatic = document.querySelector('#countdown'); // The timer node...
+    if (elStatic) elStatic.textContent = 'Seats held — complete your payment to confirm.'; // ...static truth (no invented deadline).
+    return; // No interval to tick.
+  } // End of no-holdUntil path.
   const holdUntil = new Date(booking.holdUntil).getTime(); // Expiry instant (epoch ms).
   const tick = () => { // One countdown evaluation...
     const el2 = document.querySelector('#countdown'); // The timer node (may be gone after a panel swap — guard).
@@ -285,8 +293,8 @@ function renderCheckout(panel) {
       renderPanel(); // ...and paint the ticket.
     } catch (error) { // Declined or other...
       if (error.code === 'PAYMENT_DECLINED') { // The retryable path (screen check):
-        const left = Math.max(0, Math.ceil((new Date(booking.holdUntil).getTime() - Date.now()) / 1000)); // Seconds of hold remaining RIGHT NOW...
-        showPayError(`Your card was declined. Try again — seats still held for ${formatCountdown(left)}.`); // ...decline copy with remaining hold (spec: error shown, retry allowed).
+        const heldCopy = booking.holdUntil ? `seats still held for ${formatCountdown(Math.max(0, Math.ceil((new Date(booking.holdUntil).getTime() - Date.now()) / 1000)))}` : 'your seats are still held'; // Remaining-hold copy only when the booking carries a deadline (mock); static truth otherwise.
+        showPayError(`Your card was declined. Try again — ${heldCopy}.`); // ...decline copy (spec: error shown, retry allowed).
       } else showPayError(`Payment failed: ${error.message}`); // Other failures: honest generic.
       payBtn.disabled = false; // Re-enable for retry (booking stayed pending)...
       payBtn.textContent = `Pay ${formatMoney(booking.amountCents)}`; // ...label restored.
@@ -321,7 +329,8 @@ function renderConfirmed(panel) {
     el('p', { class: 'checkout-line', text: `${booking.quantity} × ${tierName} — ${currentEvent.title}` }), // Ticket contents.
     el('p', { class: 'ref-big', text: booking.reference }), // The code to quote (Build 9 QR derives from this in the real app).
     el('p', { class: 'checkout-total', text: `Paid ${formatMoney(booking.amountCents)}` }), // Amount paid.
-    el('p', { class: 'panel-note', text: 'Mock checkout (Build 6): in Build 7 this ticket will come from your account via the real API.' }), // Honest next-step framing.
+    el('p', { class: 'panel-note', text: 'Saved to your account — find it anytime under My Tickets.' }), // Real-API framing (Build 7).
+    el('p', {}, [el('a', { class: 'btn btn-primary btn-block', href: '/tickets.html', text: 'View my tickets' })]), // Primary next step: the ticket in your account.
     el('p', {}, [el('a', { class: 'btn btn-ghost btn-block', href: '/', text: 'Back to all events' })]), // Home link (full-width button look).
   ); // End of confirmation.
 } // End of renderConfirmed().
@@ -330,7 +339,7 @@ function renderConfirmed(panel) {
 function renderExpired(panel) {
   panel.append( // Expired composition...
     el('h2', { class: 'panel-title', text: 'Hold ended' }), // Head.
-    el('p', { role: 'alert', class: 'error-box', text: 'Your 10-minute hold expired, so the seats were released for other people. Pick tickets again to get a fresh hold.' }), // What happened + why (fairness, S10 preview).
+    el('p', { role: 'alert', class: 'error-box', text: 'That hold expired, so the seats were released for other people. Pick tickets again to get a fresh hold.' }), // What happened + why (fairness, S10 preview).
     el('button', { type: 'button', class: 'btn btn-primary btn-block', text: 'Start again', onclick: () => { panelMode = 'summary'; showEvent('Fresh hold available — choose tickets to try again.'); } }), // Restart on fresh data.
   ); // End of expired panel.
 } // End of renderExpired().

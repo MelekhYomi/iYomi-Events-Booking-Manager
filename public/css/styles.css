@@ -406,3 +406,78 @@ body {
   .event-card, .btn, .tier-card { transition: none; } /* Kill micro-motion. */
   .event-card:hover, .btn-primary:hover:not(:disabled) { transform: none; } /* Kill hover lifts. */
 } /* End of reduced-motion. */
+
+/* --- Build 7: session nav, auth, tickets, dashboard ------------------------------------- */
+/* Header right cluster: build pill + session links share the bar's right edge. */
+.header-right { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; } /* Cluster layout. */
+
+/* Session nav cluster (filled by ui.js initSessionNav): inline link row on plum. */
+.session-nav { display: inline-flex; align-items: center; gap: 14px; } /* Horizontal account links. */
+
+/* Header nav links: pale plum-white on the ink bar. */
+.nav-link { color: #ece5f7; font-weight: 600; font-size: 0.95rem; text-decoration: none; } /* Quiet header links. */
+.nav-link:hover { color: #ffffff; text-decoration: underline; } /* Hover brightening. */
+
+/* Signed-in identity chip text (name · role). */
+.nav-user { color: #ffffff; font-weight: 700; font-size: 0.95rem; } /* Who-you-are emphasis. */
+
+/* Logout renders as a nav link but is a <button> (action, not navigation). */
+.nav-logout { background: none; border: none; font: inherit; cursor: pointer; padding: 0; } /* Button reset to link look. */
+
+/* Generic page title (dashboard/tickets/auth pages). */
+.page-title { font-family: var(--font-display); font-size: 2rem; margin: 0 0 8px; } /* Display page head. */
+
+/* Narrow centred column for auth + tickets (single-column reading). */
+.auth-main { max-width: 640px; margin: 0 auto; padding: 36px 20px 64px; } /* Centred measure. */
+.auth-main h1 { font-family: var(--font-display); font-size: 2rem; margin: 0 0 16px; } /* Page heads in the narrow column. */
+
+/* Auth card: white raised surface for login/signup. */
+.auth-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-lg); padding: 30px 28px; } /* Card shell. */
+.auth-card h1 { margin-top: 0; } /* Card owns its top inset. */
+
+/* Mode tabs (Log in / Sign up): segmented pill control. */
+.auth-tabs { display: flex; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 4px; margin-bottom: 20px; } /* Pill track. */
+.auth-tab { flex: 1; font: inherit; font-weight: 700; padding: 9px 12px; border: none; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; } /* Inactive tab. */
+.auth-tab.active { background: var(--ink); color: #ffffff; } /* Active tab: plum fill. */
+
+/* Auth/dashboard stacked forms: consistent field rhythm. */
+.auth-form, .stack-form { display: grid; gap: 14px; } /* Vertical field stack. */
+
+/* Ticket list + stub cards (My Tickets). */
+.ticket-list { display: grid; gap: 14px; margin-top: 8px; } /* Stub stack. */
+.ticket-card { background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--coral); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; } /* Stub with coral spine (perforation edge metaphor). */
+.ticket-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } /* Title left, status right. */
+.ticket-title { font-family: var(--font-display); font-size: 1.25rem; margin: 0; } /* Event serif head. */
+.ticket-line { margin: 4px 0; font-weight: 600; } /* Qty/amount lines. */
+.ticket-booked { color: var(--muted); font-size: 0.88rem; margin: 8px 0 0; } /* Purchase stamp. */
+
+/* Booking-status badges (ticket + dashboard reuse). */
+.badge-paid { background: #137333; color: #ffffff; } /* Paid: confident green. */
+.badge-pending { background: var(--amber); color: var(--ink); } /* Pending: amber attention (same family as low-seats). */
+.badge-cancelled { background: #e8e2d5; color: #6b6252; } /* Cancelled/refunded: closed grey. */
+.badge-published { background: var(--ink); color: #ffffff; } /* Published: plum live state. */
+.badge-draft { background: #e8e2d5; color: #6b6252; } /* Draft: quiet grey. */
+
+/* Dashboard two-column stage (forms | my events). */
+.org-layout { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 18px; } /* Forms rail + list. */
+.org-forms { display: grid; gap: 18px; } /* Form cards stacked. */
+.panel-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 22px; } /* Form card surface. */
+.panel-card h2 { font-family: var(--font-display); font-size: 1.3rem; margin: 0 0 14px; } /* Card heads. */
+.section-title { font-family: var(--font-display); font-size: 1.5rem; margin: 4px 0 14px; } /* My-events head. */
+
+/* My-events rows: facts left, actions right. */
+.org-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; } /* Row stack reset. */
+.org-event { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; } /* Event row. */
+.org-event-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } /* Badge + title row. */
+.org-event-title { font-family: var(--font-display); font-size: 1.18rem; font-weight: 700; } /* Event name. */
+.org-event-actions { display: grid; gap: 8px; min-width: 132px; } /* Toggle + view stacked. */
+
+/* Small buttons (dashboard row actions). */
+.btn-sm { padding: 8px 16px; font-size: 0.92rem; } /* Compact action size. */
+
+/* Dashboard stacks on tablets/phones (forms before list). */
+@media (max-width: 900px) {
+  .org-layout { grid-template-columns: 1fr; } /* Single column stage. */
+  .org-event { flex-direction: column; align-items: stretch; } /* Rows stack facts over actions. */
+  .org-event-actions { grid-template-columns: 1fr 1fr; } /* Side-by-side actions when stacked. */
+} /* End of dashboard responsive. */
