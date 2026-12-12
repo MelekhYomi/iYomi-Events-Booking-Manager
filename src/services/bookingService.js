@@ -202,8 +202,15 @@ export function createBookingService({ repository, paymentGateway, clock, now, s
         const policy = calculateRefund({ amountCents: booking.amountCents, startsAt: event.startsAt, now: nowFn() }); // Tier by time-to-event (throws EVENT_STARTED past the doors).
         const refunded = await repository.transitionBooking(booking.reference, 'paid', { status: 'refunded', cancelledAt: nowFn().toISOString() }); // CAS claim paid->refunded (machine-legal; exactly one caller wins).
         if (!refunded) throw new DomainError('INVALID_TRANSITION', 'This booking has already been resolved'); // Race lost (e.g. checked in meanwhile): no refund, no release.
-        const refund = await paymentGateway.refund({ amountCents: policy.refundCents, chargeId: booking.chargeId, idempotencyKey: `refund:${booking.reference}` }); // Money back via the gateway (idempotent per booking — a retried cancel can never double-pay-out).
-        await seats.releaseAndOffer(booking.tierId, booking.quantity); // Winner releases + offers.
+        let refund; // Gateway receipt (assigned in the guarded refund below).
+        try { // Money back via the gateway (idempotent per booking — a retried cancel can never double-pay-out)…
+          refund = await paymentGateway.refund({ amountCents: policy.refundCents, chargeId: booking.chargeId, idempotencyKey: `refund:${booking.reference}` }); // …attempt the payout for the CLAIMED refund…
+          if (refund?.status !== 'refunded' && refund?.status !== 'succeeded') throw new Error('gateway refund did not succeed'); // …a non-success RESULT is a failure too (Build 10: never strand a refunded-but-unpaid booking).
+        } catch { // Gateway threw or refused AFTER we claimed paid->refunded…
+          await repository.transitionBooking(booking.reference, 'refunded', { status: 'paid', cancelledAt: null }); // …roll the claim back (Build 10: the attendee keeps a valid paid ticket and may retry; seats were never released, so nothing to undo there).
+          throw new DomainError('REFUND_FAILED', 'The refund could not be made. Please try again.'); // 502 (upstream payment failure) — distinct from validation/state refusals.
+        } // End of refund guard.
+        await seats.releaseAndOffer(booking.tierId, booking.quantity); // Winner releases + offers (only after money succeeded).
         return { ...toPublicBooking(refunded), refundCents: policy.refundCents, refundPercent: policy.percent, refundId: refund.refundId }; // Public view + refund receipt fields (UI shows the amount).
       } // End of paid branch.
       assertTransition(booking.status, 'cancelled'); // Final states (cancelled/refunded/checked_in): always throws INVALID_TRANSITION here.

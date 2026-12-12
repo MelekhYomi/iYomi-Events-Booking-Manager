@@ -91,3 +91,8 @@ CREATE INDEX IF NOT EXISTS bookings_tier_id ON bookings (tier_id);           -- 
 CREATE INDEX IF NOT EXISTS bookings_user_id ON bookings (user_id);           -- Bookings by attendee.
 CREATE INDEX IF NOT EXISTS waitlist_tier_id ON waitlist_entries (tier_id);   -- The line for a tier (FIFO head-finding).
 CREATE INDEX IF NOT EXISTS waitlist_user_id ON waitlist_entries (user_id);   -- My waitlist entries / offers.
+-- Build 10 integrity: at most one ACTIVE entry per attendee+tier. A partial
+-- unique index (rather than a table constraint) also upgrades pre-Build-10
+-- database files in place when connection.js reapplies this schema.
+CREATE UNIQUE INDEX IF NOT EXISTS waitlist_one_active_per_person
+  ON waitlist_entries (tier_id, user_id) WHERE status IN ('waiting', 'offered');

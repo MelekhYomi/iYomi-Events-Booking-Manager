@@ -82,7 +82,7 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
   })); // End of POST /api/events.
   router.get('/api/events', async ({ query }) => ({ // SEARCH published events (public — no guard, drafts excluded in service).
     status: 200, // Read.
-    body: { events: await eventService.searchPublishedEvents(searchCriteria(query), query.sort || 'date') }, // {events:[...]} envelope.
+    body: await eventService.searchPublishedEventsPage(searchCriteria(query), query.sort || 'date', { limit: toNumber(query.limit), offset: toNumber(query.offset) }), // Build 10 paginated envelope {events,total,limit,offset}; routes convert text->numbers, service/domain validate.
   })); // End of GET /api/events.
   router.get('/api/my/events', async ({ request }) => ({ // MY EVENTS (organizer): drafts included (dashboard feed).
     status: 200, // Read.

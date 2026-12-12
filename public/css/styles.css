@@ -519,3 +519,8 @@ body {
 
 /* Camera preview (check-in scanning). */
 .ci-video { width: 100%; border-radius: var(--radius); border: 1px solid var(--line); background: #000000; } /* Live preview frame. */
+
+/* --- Build 10: paginated event catalogue ------------------------------------------------- */
+/* Pagination bar: previous | position | next, centred under the grid. */
+.pagination { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 26px; flex-wrap: wrap; } /* Page navigation row. */
+.page-info { color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; min-width: 180px; text-align: center; } /* "Showing 1–20 of 1,342" readout (stable width prevents jump). */

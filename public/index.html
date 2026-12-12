@@ -87,6 +87,12 @@
         <p>No events match those filters.</p>
         <button id="clearFilters" class="btn btn-ghost" type="button">Clear filters</button>
       </div>
+      <!-- Build 10 pagination: previous/next + position readout (home.js owns state and labels). -->
+      <nav id="pagination" class="pagination" aria-label="Event pages" hidden>
+        <button id="prevPage" class="btn btn-ghost btn-sm" type="button">← Previous</button>
+        <span id="pageInfo" class="page-info" aria-live="polite"></span>
+        <button id="nextPage" class="btn btn-ghost btn-sm" type="button">Next →</button>
+      </nav>
     </main>
     <!-- Footer: honest build context (mock now, real API in Build 7) + money note. -->
     <footer class="site-footer">

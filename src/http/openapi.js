@@ -148,13 +148,15 @@ export const openApiDocument = { // The complete document returned by GET /opena
           { name: 'maxPriceCents', in: 'query', description: 'Cheapest tier must cost at most this many whole cents. Tierless events are left out.', schema: { type: 'integer', minimum: 0 } }, // Price ceiling.
           { name: 'onlyAvailable', in: 'query', description: 'Use `true` or `1` to return only events with seats left.', schema: { type: 'string', enum: ['true', '1', 'false', '0'] } }, // Route accepts true/1 as on; other values are off.
           { name: 'sort', in: 'query', schema: { type: 'string', enum: ['date', 'price', 'availability'], default: 'date' } }, // Supported ordering keys.
+          { name: 'limit', in: 'query', description: 'Page size (Build 10). Whole number >=1; values above 100 are capped to 100. Default 20.', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } }, // Page-size parameter (clamped server-side).
+          { name: 'offset', in: 'query', description: 'Matches to skip before this page (Build 10). Whole number >=0. Default 0.', schema: { type: 'integer', minimum: 0, default: 0 } }, // Page-offset parameter.
         ], // End of search parameters.
         responses: { // Possible responses.
           200: { // Success response.
-            description: 'Matching published events in an `{events}` envelope.', // Envelope note matching routes.js.
-            ...json({ type: 'object', properties: { events: { type: 'array', items: ref('EventSummary') } } }), // Event summaries payload.
+            description: 'One page of matching published events plus pre-slice paging metadata.', // Build 10 envelope note matching routes.js.
+            ...json({ type: 'object', properties: { events: { type: 'array', items: ref('EventSummary') }, total: { type: 'integer', description: 'All matches before paging.' }, limit: { type: 'integer', description: 'Effective page size.' }, offset: { type: 'integer', description: 'Effective skip count.' } } }), // Paginated summaries payload.
           }, // End of success response.
-          400: errors.validation, // Bad date, price, or sort key.
+          400: errors.validation, // Bad date, price, sort key, or paging value.
         }, // End of search responses.
       }, // End of GET /api/events operation.
     }, // End of events collection path.
@@ -326,6 +328,7 @@ export const openApiDocument = { // The complete document returned by GET /opena
           403: errors.forbidden, // Wrong-role refusal.
           404: errors.notFound, // Missing or another attendee's booking.
           409: errorResponse('The booking is final, already resolved, or its event has started.', ['INVALID_TRANSITION', 'EVENT_STARTED']), // State-chain refusals (INVALID_STATE unreachable after machine guard in current code but retained vocabulary elsewhere).
+          502: errorResponse('The payment gateway could not complete the refund; the booking was rolled back to paid.', ['REFUND_FAILED']), // Upstream refund failure (Build 10 rollback path).
         }, // End of cancel responses.
       }, // End of POST cancel operation.
     }, // End of cancel path.
@@ -350,7 +353,7 @@ export const openApiDocument = { // The complete document returned by GET /opena
       post: { // POST operation definition.
         tags: ['Waitlist'], // Group under Waitlist.
         summary: 'Join waitlist', // Short operation name.
-        description: 'Joins a sold-out tier at the back of its FIFO line. Seats that can be booked directly refuse with `NOT_SOLD_OUT`; a second active entry refuses with `ALREADY_ON_WAITLIST`. (S11)', // Join rules.
+        description: 'Joins a sold-out tier at the back of its FIFO line. Seats that can be booked directly refuse with `NOT_SOLD_OUT`; a second active entry refuses with `ALREADY_ON_WAITLIST`; draft/unpublished parents refuse with `INVALID_STATE` (Build 10 hardening). (S11)', // Join rules.
         operationId: 'joinWaitlist', // Stable operation id.
         security: asUser, // Bearer token required; attendee role enforced server-side.
         requestBody: { required: true, ...json(ref('NewWaitlistEntry')) }, // Join payload schema.
@@ -360,7 +363,7 @@ export const openApiDocument = { // The complete document returned by GET /opena
           401: errors.unauthenticated, // Authentication refusal.
           403: errors.forbidden, // Wrong-role refusal.
           404: errors.notFound, // Missing tier refusal.
-          409: errorResponse('Seats are available, or this attendee is already active in the line.', ['NOT_SOLD_OUT', 'ALREADY_ON_WAITLIST']), // Join-rule refusals.
+          409: errorResponse('Seats are available, this attendee is already active in the line, or the event is not published.', ['NOT_SOLD_OUT', 'ALREADY_ON_WAITLIST', 'INVALID_STATE']), // Join-rule refusals.
         }, // End of join responses.
       }, // End of POST waitlist operation.
     }, // End of waitlist collection path.

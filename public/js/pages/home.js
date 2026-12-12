@@ -23,6 +23,16 @@ const stats = document.querySelector('#stats'); // Hero catalogue stats (events/
 const citySelect = document.querySelector('#city'); // City <select> (options filled from data).
 const emptyState = document.querySelector('#emptyState'); // Zero-results panel (toggled by load()).
 const clearButton = document.querySelector('#clearFilters'); // Empty-state reset button.
+const pagination = document.querySelector('#pagination'); // Build 10 page-navigation bar (hidden until >1 page exists).
+const prevButton = document.querySelector('#prevPage'); // Previous-page action.
+const nextButton = document.querySelector('#nextPage'); // Next-page action.
+const pageInfo = document.querySelector('#pageInfo'); // "Showing X–Y of total" readout.
+
+// Build 10 paging state (the server owns slicing; this page remembers only where it is).
+const PAGE_SIZE = 20; // Events per page (mirrors the API default; the server caps at 100).
+let currentOffset = 0; // Offset of the page currently displayed (0 = first page).
+let currentTotal = 0; // Total matches for the current filters (from the last response).
+let loadSequence = 0; // Monotonic request id (stale responses must not overwrite newer filter results).
 
 // readFilters(): snapshot the form into api criteria (naira->cents ONCE, here).
 function readFilters() {
@@ -76,33 +86,64 @@ function eventCard(event) {
   return el('li', { class: 'event-card' }, [cardLink]); // One grid item.
 } // End of eventCard().
 
-// fillCities(): populate the city <select> + hero stats from the full catalogue.
+// fillCities(): populate the city <select> + hero stats from the first catalogue page (Build 10).
+// NOTE: with pagination the first page may not contain every city/free event at very large
+// catalogue sizes. The filter list below therefore starts from that first page; the paginated
+// results themselves remain server-filtered and authoritative.
 async function fillCities() {
-  const { events } = await api.listEvents(); // Unfiltered catalogue (published only).
-  const cities = mergeSort([...new Set(events.map((event) => event.city))], (a, b) => (a < b ? -1 : a > b ? 1 : 0)); // Unique cities, A–Z via our stable sort.
-  citySelect.append(...cities.map((city) => el('option', { value: city, text: city }))); // One <option> per city (text = inert).
-  const freeCount = events.filter((event) => event.minPriceCents === 0).length; // Free events for the stats line.
-  stats.textContent = `${events.length} events · ${cities.length} cities${freeCount ? ` · ${freeCount} free` : ''}`; // Hero proof-of-life (set once at load).
+  const { events, total } = await api.listEvents({ limit: PAGE_SIZE, offset: 0 }); // First page only (Build 10 paging) — enough to seed the city picker/stats at class scale.
+  const cities = mergeSort([...new Set(events.map((event) => event.city))], (a, b) => (a < b ? -1 : a > b ? 1 : 0)); // Unique cities on this page, A–Z via our stable sort.
+  citySelect.append(...cities.map((city) => el('option', { value: city, text: city }))); // One <option> per discovered city (text = inert).
+  const freeOnPage = events.filter((event) => event.minPriceCents === 0).length; // Free events visible on page one (labelled honestly below).
+  stats.textContent = total > events.length ? `${total} events · ${cities.length} cities on this page${freeOnPage ? ` · ${freeOnPage} free here` : ''}` : `${events.length} events · ${cities.length} cities${freeOnPage ? ` · ${freeOnPage} free` : ''}`; // Hero stats stay truthful at any catalogue size.
 } // End of fillCities().
 
-// load(): (re)run the search with current filters and render results/states.
-async function load() {
+// renderPagination(total, offset, limit): paint/hide the Build 10 page bar from server metadata.
+function renderPagination(total, offset, limit) {
+  currentTotal = total; // Remember the pre-slice match count (next/prev availability + readout derive from it).
+  currentOffset = offset; // Remember the displayed page's start.
+  const pages = Math.max(1, Math.ceil(total / limit)); // Total page count (at least one, even for zero matches).
+  const currentPage = pages === 0 ? 1 : Math.min(pages, Math.floor(offset / limit) + 1); // 1-based current page (clamped for offset-past-end defensively).
+  pagination.hidden = total <= limit; // One page or fewer: no navigation needed.
+  prevButton.disabled = offset <= 0; // First page: nowhere back to go.
+  nextButton.disabled = offset + limit >= total; // Last page (or beyond): nowhere forward to go.
+  const from = total === 0 ? 0 : offset + 1; // First displayed match number (1-based for humans).
+  const to = Math.min(total, offset + limit); // Last displayed match number.
+  pageInfo.textContent = total === 0 ? 'No events' : `Showing ${from}–${to} of ${total} · page ${currentPage} of ${pages}`; // Position readout (tabular-friendly numbers).
+} // End of renderPagination().
+
+// load(offset = 0): (re)run the search with current filters at one page offset and render results/states.
+// Filter changes always call load() with offset 0; paginator buttons call load(newOffset).
+async function load(offset = 0) {
+  const sequence = ++loadSequence; // Claim this request's generation (responses check it before painting).
   status.textContent = 'Loading events…'; // Announce work (role=status speaks it).
   clear(grid); // Empty the grid while loading (no stale cards during a search).
   emptyState.hidden = true; // Hide yesterday's empty state until we know.
-  try { // Network/mock failures land in catch (status line, no crash).
-    const { events } = await api.listEvents(readFilters()); // The one data call (api seam).
-    if (events.length === 0) { // Zero matches...
-      status.textContent = 'No events match those filters.'; // ...say so...
-      emptyState.hidden = false; // ...and show the reset affordance.
+  pagination.hidden = true; // Hide page controls until fresh metadata lands (no stale paging during loads).
+  try { // Network failures land in catch (status line, no crash).
+    const page = await api.listEvents({ ...readFilters(), limit: PAGE_SIZE, offset }); // The one data call (api seam, paginated server-side).
+    if (sequence !== loadSequence) return; // A newer filter/page request superseded this response: drop it silently.
+    const { events, total, limit, offset: servedOffset } = page; // Page slice + authoritative paging metadata.
+    if (events.length === 0) { // Zero matches on this page...
+      status.textContent = 'No events match those filters.'; // ...say so (also covers offset beyond total with total>0: readout below still explains via pagination metadata)...
+      emptyState.hidden = total === 0; // ...reset affordance only when filters truly match nothing.
+      renderPagination(total, servedOffset, limit); // Keep page metadata truthful even for an empty slice.
       return; // Nothing to render.
-    } // End of empty case.
-    status.textContent = `${events.length} event${events.length === 1 ? '' : 's'} found`; // Count announcement (pluralised).
-    grid.append(...events.map(eventCard)); // Render every card (text-safe via el()).
+    } // End of empty-page case.
+    status.textContent = `${total} event${total === 1 ? '' : 's'} found`; // Total-match announcement (not just this page's count).
+    grid.append(...events.map(eventCard)); // Render this page's cards (text-safe via el()).
+    renderPagination(total, servedOffset, limit); // Paint/hide controls + readout from the same metadata.
   } catch (error) { // Load failure...
+    if (sequence !== loadSequence) return; // Stale failure: a newer request owns the status line now.
     status.textContent = `Could not load events: ${error.message}`; // ...honest message in the status line.
   } // End of try/catch.
 } // End of load().
+
+// goToPage(offset): paginator navigation (clamped, then delegated to load()).
+function goToPage(offset) {
+  const target = Math.max(0, Math.min(offset, Math.max(0, currentTotal - PAGE_SIZE))); // Never request a negative offset or start past the last full page window.
+  load(target); // Fire-and-render (load handles stale-response protection).
+} // End of goToPage().
 
 // --- Wiring: live filtering (every control re-searches; submit kept for a11y/Enter) ---
 let searchDebounce = null; // Pending debounce timer id for the text input.
@@ -119,10 +160,12 @@ for (const id of ['city', 'maxPrice', 'sort', 'onlyAvailable']) { // Every non-t
 } // End of change wiring.
 clearButton.addEventListener('click', () => { // Empty-state reset...
   form.reset(); // ...restore defaults (All cities / Any price / Date / unchecked)...
-  load(); // ...and reload the full list.
+  load(0); // ...and reload page one.
 }); // End of clear wiring.
+prevButton.addEventListener('click', () => goToPage(currentOffset - PAGE_SIZE)); // Previous page (clamped inside goToPage).
+nextButton.addEventListener('click', () => goToPage(currentOffset + PAGE_SIZE)); // Next page (clamped inside goToPage).
 
 // --- Boot: session nav, then cities/stats, then the first list -------------------------
 initSessionNav(document.querySelector('#sessionNav')); // Header auth state (Login vs account links).
 await fillCities(); // Populate <select> + hero stats (top-level await in a module).
-load(); // Initial render with default filters (not awaited: fire-and-render).
+load(0); // Initial render (page one) with default filters (not awaited: fire-and-render).

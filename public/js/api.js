@@ -62,9 +62,9 @@ function queryString(criteria) {
 } // End of queryString().
 
 // --- Events -------------------------------------------------------------------
-// listEvents(criteria): GET /api/events -> {events} (published, filtered+sorted server-side).
+// listEvents(criteria): GET /api/events -> {events,total,limit,offset} (published, filtered+sorted+paged server-side, Build 10).
 export async function listEvents(criteria = {}) {
-  return request(`/api/events${queryString({ ...criteria, sort: criteria.sort || 'date' })}`); // Default sort matches the server default.
+  return request(`/api/events${queryString({ ...criteria, sort: criteria.sort || 'date', limit: criteria.limit ?? 20, offset: criteria.offset ?? 0 })}`); // Default page matches the server (20, offset 0) while still passing caller paging through.
 } // End of listEvents().
 
 // getEvent(id): GET /api/events/:id -> event summary with enriched tiers.
