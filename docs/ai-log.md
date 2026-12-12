@@ -649,3 +649,62 @@ what you found. Your instructor will read this.
   Verified: OpenAPI + Build 9 HTTP suites pass; full suite now 145/145;
   live smoke checks return the VibeGate 3.1 document, serve `/docs.html`
   with CDN allowance, and serve `/` without that allowance.
+
+## Build 10
+
+### Prompt 1: Build 10 alignment/scale (bulk, pagination, hardening) — no React, no copied instructor code
+- **What I asked:** After comparing VibeGate with the instructor's current
+  `main`/`build-10`/`event-ui` branches (read-only), implement a VibeGate-owned
+  Build 10: deterministic bulk seeding (`seed:bulk`), paginated event search
+  (`limit`/`offset`/`total`, default 20/max 100) in the API + plain-JS home
+  pager, draft-event waitlist-join refusal, concurrent-join uniqueness in both
+  repositories, and refund-failure rollback — on a `build-10` branch via PR,
+  merged and tagged. Explicitly do NOT add React/Vite, the instructor's
+  `async.mjs` demo, his exact route names, or a replacement refund/waitlist
+  implementation (ours shipped as Build 8).
+- **What came back:** exactly that scope. Pagination lives in
+  `eventService.searchPublishedEventsPage` (validates whole-number limit>=1
+  capped at 100 / offset>=0 via the shared rules, slices after the proven
+  domain filter+sort, returns pre-slice `total`); `GET /api/events` now
+  returns the paginated envelope and the OpenAPI contract + exporter were
+  regenerated to match (drift suite guards it). The home page keeps a
+  generation-guarded loader (`loadSequence` drops stale responses), renders
+  Previous/Next only when more than one page exists, and handles
+  offset-past-end truthfully. Bulk seeding is deterministic (fixed-seed
+  generator, `#n` titles, one transaction with rollback, count guard
+  1..1,000,000, throughput + published-total reporting, numbering continues
+  across runs). Hardening: waitlist join now refuses draft/unpublished
+  parents (`INVALID_STATE`, same vocabulary as booking); active-entry
+  uniqueness is enforced by SQLite partial unique index
+  (`waitlist_one_active_per_person`) mirrored in memory, with the service
+  translating store refusals to `ALREADY_ON_WAITLIST`; paid-cancel now
+  rolls the CAS claim back to `paid` and surfaces `REFUND_FAILED` (502)
+  if the gateway throws/refuses, so a booking can never strand as
+  refunded-but-unpaid with seats unreleased. Route precedence for
+  `/api/my/events` and `/api/waitlist/me` is regression-tested at the
+  router level. Verified: full suite 153/153; `demo:build10` (pagination
+  defaults/cap/invalid, draft refusal, 1-of-5 concurrent joins) PASS;
+  bulk smoke against a temp DATABASE_PATH (25 → 30 events across runs).
+- **What was wrong (or "nothing"):** Three harness issues in the new test
+  file were caught and fixed before commit (a missing gateway/check-in
+  import, and an HTTP paging case initially placed outside the server
+  fixture's scope — restructured into the hardening suite). One design
+  correction during implementation: the first schema draft put a
+  table-level `UNIQUE(tier_id,user_id,status)` constraint, which would
+  wrongly allow one waiting + one offered row for the same person; the
+  shipped partial unique index (`WHERE status IN ('waiting','offered')`)
+  expresses the real rule and upgrades existing DB files in place.
+  Also corrected during review: the memory repository's waitlist insert
+  now mirrors the SQLite index failure message so both stores translate
+  to the identical friendly code; and the cancel rollback restores
+  `paid` with `cancelledAt: null` only via the `refunded`-expected CAS,
+  so a concurrent check-in cannot be clobbered.
+- **Rules I was unsure about:** whether over-large `limit` should clamp or
+  error (chose clamp to 100, matching the instructor API behaviour and
+  keeping the home pager forgiving); whether Build 10 should adopt his
+  route names (`/api/tiers/:tierId/waitlist`, `/api/my/waitlist`,
+  `/refund-preview`) — decided no: VibeGate's names shipped in Build 8 and
+  its OpenAPI/tests are self-consistent; only behaviour was aligned.
+  Whether to add `refundCents` persistence (his Build 10 stores it; we
+  deliberately keep re-deriving it via the pure policy + quote endpoint,
+  which cannot drift).

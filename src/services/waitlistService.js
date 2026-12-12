@@ -68,14 +68,20 @@ export function createWaitlistService({ repository, clock = systemClock, seatSer
       const tierId = requireText(input?.tierId, 'tierId'); // A tier must be named (VALIDATION).
       const quantity = requireQuantity(input?.quantity ?? 1); // Seats wanted (default 1; whole 1..10).
       const tier = await getTierOr404(tierId); // The tier must exist (404).
+      const parentEvent = await repository.findEvent(tier.eventId); // The tier's event must be open before anyone queues for it (Build 10 hardening: draft tiers are not joinable).
+      if (!parentEvent || parentEvent.status !== 'published') { // Draft/dangling parent: refuse before availability maths (the tier exists; the EVENT is not open — same vocabulary as bookingService.book).
+        throw new DomainError('INVALID_STATE', 'This event is not open for booking'); // 409 INVALID_STATE.
+      } // End of published-event guard.
       await seatService.expireOffers(tierId); // Lazy sweep first: expired offers may have freed (then re-offered) seats — join decisions need fresh numbers.
       const freshTier = await repository.findTier(tierId); // Re-read after the sweep (sold may have moved).
       const left = freshTier.capacity - freshTier.sold; // Effective availability (held seats count in sold — offer model).
       if (left >= quantity) { // Seats CAN fit this request right now...
         throw new DomainError('NOT_SOLD_OUT', 'Seats are available — book them instead of joining the waitlist'); // ...queueing is the wrong tool (S11).
       } // End of availability guard.
-      const mine = await repository.listWaitlistForUser(user.id); // Your entries (duplicate check)...
-      if (mine.some((entry) => entry.tierId === tierId && (entry.status === 'waiting' || entry.status === 'offered'))) { // ...an ACTIVE entry for this tier already exists...
+      const active = typeof repository.findActiveWaitlistEntry === 'function'
+        ? await repository.findActiveWaitlistEntry(tierId, user.id) // Indexed active-entry lookup when the repository provides it (Build 10).
+        : (await repository.listWaitlistForUser(user.id)).find((entry) => entry.tierId === tierId && ['waiting', 'offered'].includes(entry.status)); // Fallback to the user list for older repository doubles.
+      if (active) { // ...an ACTIVE entry for this tier already exists...
         throw new DomainError('ALREADY_ON_WAITLIST', 'You are already on the waitlist for this tier'); // ...one place in line per person per tier (S11).
       } // End of duplicate guard.
       const entry = { // The queue record...
@@ -87,7 +93,15 @@ export function createWaitlistService({ repository, clock = systemClock, seatSer
         status: 'waiting', // ...in line (nobody ahead has been offered yet — seatService offers on frees).
         createdAt: now().toISOString(), // ...join instant (FIFO order = insertion order in both repos).
       }; // End of entry record.
-      const inserted = await repository.insertWaitlistEntry(entry); // Persist (copy in/out).
+      let inserted; // Persisted entry (assigned in the guarded insert below).
+      try { // Persist (copy in/out)…
+        inserted = await repository.insertWaitlistEntry(entry); // …both repositories now backstop active uniqueness (partial index / mirrored guard).
+      } catch (error) { // A concurrent join won the race between the pre-check and here…
+        if (/UNIQUE constraint failed|waitlist_one_active_per_person/i.test(String(error?.message))) { // …the store\'s integrity rule decided — translate to the same friendly code.
+          throw new DomainError('ALREADY_ON_WAITLIST', 'You are already on the waitlist for this tier'); // Identical outcome to the pre-check path (no oracle difference).
+        } // End of uniqueness translation.
+        throw error; // Anything else is a real failure — surface it.
+      } // End of insert guard.
       const line = (await repository.listWaitlistForTier(tierId)).filter((candidate) => candidate.status === 'waiting' || candidate.status === 'offered'); // Active line AFTER joining (waiting + currently-held offers ahead of you count as ahead).
       const position = line.findIndex((candidate) => candidate.id === inserted.id) + 1; // 1-based place in the active line.
       return { ...inserted, position }; // Entry + its queue position (UI copy: "You're #2 in line").

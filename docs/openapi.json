@@ -380,11 +380,32 @@
               ],
               "default": "date"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size (Build 10). Whole number >=1; values above 100 are capped to 100. Default 20.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Matches to skip before this page (Build 10). Whole number >=0. Default 0.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Matching published events in an `{events}` envelope.",
+            "description": "One page of matching published events plus pre-slice paging metadata.",
             "content": {
               "application/json": {
                 "schema": {
@@ -395,6 +416,18 @@
                       "items": {
                         "$ref": "#/components/schemas/EventSummary"
                       }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "All matches before paging."
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "description": "Effective page size."
+                    },
+                    "offset": {
+                      "type": "integer",
+                      "description": "Effective skip count."
                     }
                   }
                 }
@@ -1242,6 +1275,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "The payment gateway could not complete the refund; the booking was rolled back to paid. Possible codes: `REFUND_FAILED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1330,7 +1373,7 @@
           "Waitlist"
         ],
         "summary": "Join waitlist",
-        "description": "Joins a sold-out tier at the back of its FIFO line. Seats that can be booked directly refuse with `NOT_SOLD_OUT`; a second active entry refuses with `ALREADY_ON_WAITLIST`. (S11)",
+        "description": "Joins a sold-out tier at the back of its FIFO line. Seats that can be booked directly refuse with `NOT_SOLD_OUT`; a second active entry refuses with `ALREADY_ON_WAITLIST`; draft/unpublished parents refuse with `INVALID_STATE` (Build 10 hardening). (S11)",
         "operationId": "joinWaitlist",
         "security": [
           {
@@ -1399,7 +1442,7 @@
             }
           },
           "409": {
-            "description": "Seats are available, or this attendee is already active in the line. Possible codes: `NOT_SOLD_OUT`, `ALREADY_ON_WAITLIST`.",
+            "description": "Seats are available, this attendee is already active in the line, or the event is not published. Possible codes: `NOT_SOLD_OUT`, `ALREADY_ON_WAITLIST`, `INVALID_STATE`.",
             "content": {
               "application/json": {
                 "schema": {

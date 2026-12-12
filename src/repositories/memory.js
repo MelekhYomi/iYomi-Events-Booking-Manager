@@ -135,9 +135,15 @@ export function createMemoryRepository() {
 
     // --- Waitlist entries (Build 8) ---------------------------------------------------
     async insertWaitlistEntry(entry) { // Store a new queue entry (waiting/offered/...).
+      if ((entry.status === 'waiting' || entry.status === 'offered') && [...waitlistEntries.values()].some((existing) => existing.tierId === entry.tierId && existing.userId === entry.userId && ['waiting', 'offered'].includes(existing.status))) { // Build 10 integrity: mirror SQLite's partial unique index (the concurrent-join backstop; the service pre-check gives the friendly code).
+        throw new Error('UNIQUE constraint failed: waitlist_one_active_per_person'); // Message mirrors the SQLite index failure so waitlistService translates both stores identically.
+      } // End of active-uniqueness guard.
       waitlistEntries.set(entry.id, copy(entry)); // Key by entry id, store a copy (Map order = join order per tier).
       return copy(entry); // Return a copy.
     }, // End of insertWaitlistEntry.
+    async findActiveWaitlistEntry(tierId, userId) { // The attendee's ACTIVE entry for a tier, if any (Build 10, mirrors the partial index).
+      return copy([...waitlistEntries.values()].find((entry) => entry.tierId === tierId && entry.userId === userId && ['waiting', 'offered'].includes(entry.status))); // Linear scan is fine at class scale (SQLite uses its partial unique index).
+    }, // End of findActiveWaitlistEntry.
     async findWaitlistEntry(id) { // Fetch one entry by id (undefined on miss).
       return copy(waitlistEntries.get(id)); // Map.get + copy.
     }, // End of findWaitlistEntry.

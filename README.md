@@ -2,9 +2,9 @@
 
 **Organizers publish events. Attendees book tickets. Staff check people in with QR codes.**
 
-VibeGate is a complete nine-build capstone implementation of the Event Ticketing and Booking system. It includes a terminal domain core, search and sorting, a REST API, SQLite persistence, a browser frontend, authentication and roles, refunds, waitlists, expiry handling, signed QR check-in, security hardening, automated tests, and GitHub Actions CI.
+VibeGate is a complete nine-build capstone implementation of the Event Ticketing and Booking system — plus a post-Build-9 **Build 10 alignment/scale build** (bulk seeding, paginated search, refund/waitlist hardening). It includes a terminal domain core, search and sorting, a REST API, SQLite persistence, a browser frontend, authentication and roles, refunds, waitlists, expiry handling, signed QR check-in, security hardening, automated tests, and GitHub Actions CI.
 
-The repository is organized around the course workflow: each build was developed on a `build-N` branch, merged into `main` through a pull request, and tagged (`build-1` … `build-9`). Later builds deliberately supersede earlier mechanisms where the brief requires it—for example, Build 5 replaced Build 4's in-memory storage with SQLite, and Build 7 replaced Build 6's mock browser API with the real API.
+The repository is organized around the course workflow: each build was developed on a `build-N` branch, merged into `main` through a pull request, and tagged (`build-1` … `build-10`). Later builds deliberately supersede earlier mechanisms where the brief requires it—for example, Build 5 replaced Build 4's in-memory storage with SQLite, and Build 7 replaced Build 6's mock browser API with the real API. Build 10 deliberately does **not** adopt the instructor example's later renumbering or its React frontend: refunds/waitlists already shipped here as Build 8 and QR/CI as Build 9, and the brief's frontend is plain HTML/CSS/JavaScript.
 
 ## Quick start
 
@@ -27,6 +27,8 @@ There are **no npm runtime dependencies**, so `npm install` is not required. Opt
 
 ```bash
 npm run seed
+# Optional: thousands of deterministic bulk events for pagination/scale checks
+npm run seed:bulk -- 2000
 ```
 
 ### 3. Run the application
@@ -127,6 +129,7 @@ Sold-out tiers use a strict FIFO queue. When seats free up, the head is offered 
 | 7 | Signup/login, scrypt passwords, HS256 tokens, roles, privacy, organizer dashboard, My Tickets; frontend switched to real API | `npm start` |
 | 8 | Refund policy/quotes, pending expiry, FIFO waitlist offers, maintenance sweeps | `npm run demo:build8` |
 | 9 | Signed QR tickets, staff check-in, duplicate/forgery protection, security headers, rate limiting, CI | `npm run demo:build9` |
+| 10 | Bulk seeding, paginated event search (API + home pager), draft-join refusal, concurrent-join uniqueness, refund-failure rollback | `npm run seed:bulk`; `npm run demo:build10` |
 
 The complete endpoint contract is documented in the live OpenAPI document. Generate the offline snapshot with:
 
@@ -217,6 +220,7 @@ If either secret is unset, startup prints a warning and issued tokens/QRs stop v
 npm start                 # Run the full application
 npm test                  # Run all automated tests
 npm run seed              # Seed sample published events locally
+npm run seed:bulk         # Add deterministic bulk events (default 2,000; -- N up to 1,000,000)
 npm run oversell          # Demonstrate the last-seat race result
 npm run export:openapi    # Regenerate docs/openapi.json from src/http/openapi.js
 
@@ -228,6 +232,7 @@ npm run demo:build4       # API walkthrough (now auth-aware)
 npm run demo:build6       # Frontend serving and seam regression check
 npm run demo:build8       # Refund/waitlist/expiry walkthrough on a fake clock
 npm run demo:build9       # QR door/security walkthrough
+npm run demo:build10      # Pagination + waitlist hardening walkthrough
 ```
 
 There is no `demo:build5` or `demo:build7` script because Build 5 is demonstrated by `seed`/`oversell`, and Build 7 is demonstrated through the connected browser flow and automated auth/frontend tests.
@@ -236,10 +241,10 @@ There is no `demo:build5` or `demo:build7` script because Build 5 is demonstrate
 
 The course workflow is preserved in GitHub history:
 
-- Branches: `build-1` … `build-9`
-- Pull requests: #1–#9, all merged into `main`
-- Tags: `build-1` … `build-9`
-- Main currently represents the completed Build 9 application plus the post-Build-9 OpenAPI/README alignment.
+- Branches: `build-1` … `build-10`
+- Pull requests: #1–#10 (Build 10 alignment), all merged into `main`
+- Tags: `build-1` … `build-10`
+- Main currently represents the completed Builds 1–9 application, the post-Build-9 OpenAPI/README alignment, and Build 10 (bulk data + pagination + hardening).
 
 Rules of the road:
 
@@ -271,7 +276,7 @@ test/                   Node test suites
 ## Documentation
 
 - [Milestones](docs/milestones.md)
-- [Build 1](docs/build-1.md) · [Build 2](docs/build-2.md) · [Build 3](docs/build-3.md) · [Build 4](docs/build-4.md) · [Build 5](docs/build-5.md) · [Build 6](docs/build-6.md) · [Build 7](docs/build-7.md) · [Build 8](docs/build-8.md) · [Build 9](docs/build-9.md)
+- [Build 1](docs/build-1.md) · [Build 2](docs/build-2.md) · [Build 3](docs/build-3.md) · [Build 4](docs/build-4.md) · [Build 5](docs/build-5.md) · [Build 6](docs/build-6.md) · [Build 7](docs/build-7.md) · [Build 8](docs/build-8.md) · [Build 9](docs/build-9.md) · [Build 10](docs/build-10.md)
 - [User stories and acceptance criteria](docs/user-stories.md)
 - [Architecture](docs/architecture.md)
 - [API examples](docs/api-examples.md)

@@ -77,6 +77,7 @@ const STATUS_BY_CODE = {
   WRONG_EVENT: 409, // Ticket presented at another event's door (Build 9).
   ALREADY_CHECKED_IN: 409, // Ticket already admitted — duplicate scan (Build 9).
   RATE_LIMITED: 429, // Too many login/checkin attempts from this IP (Build 9).
+  REFUND_FAILED: 502, // Gateway refund failed after the CAS claim; booking rolled back to paid (Build 10).
   INVALID_TRANSITION: 409, // Booking state machine refused the move (Build 3's new code).
   SOLD_OUT: 409, // Capacity rule refused the booking (Build 1 code, wired now for Build 4).
   INVALID_STATE: 409, // Request clashes with current state (e.g. publish without tiers).

@@ -136,6 +136,7 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     transitionBooking: db.prepare('UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?, checked_in_at = ? WHERE reference = ? AND status = ?'),
     insertWaitlistEntry: db.prepare('INSERT INTO waitlist_entries (id, tier_id, event_id, user_id, quantity, status, created_at, offered_at, offer_expires_at, booking_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     findWaitlistEntry: db.prepare('SELECT * FROM waitlist_entries WHERE id = ?'),
+    findActiveWaitlistEntry: db.prepare("SELECT * FROM waitlist_entries WHERE tier_id = ? AND user_id = ? AND status IN ('waiting', 'offered')"), // Build 10 active-entry lookup (partial unique index backs it).
     updateWaitlistEntry: db.prepare('UPDATE waitlist_entries SET status = ?, offered_at = ?, offer_expires_at = ?, booking_reference = ? WHERE id = ?'),
     listWaitlistForTier: db.prepare('SELECT * FROM waitlist_entries WHERE tier_id = ? ORDER BY rowid'), // FIFO join order for a tier.
     listWaitlistForUser: db.prepare('SELECT * FROM waitlist_entries WHERE user_id = ? ORDER BY rowid DESC'), // Newest first.
@@ -233,6 +234,9 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     async findWaitlistEntry(id) { // Fetch one entry by id (undefined on miss).
       return toWaitlistEntry(sql.findWaitlistEntry.get(id)); // PK lookup + map.
     }, // End of findWaitlistEntry.
+    async findActiveWaitlistEntry(tierId, userId) { // The attendee's ACTIVE entry for a tier, if any (Build 10).
+      return toWaitlistEntry(sql.findActiveWaitlistEntry.get(tierId, userId)); // Partial-index lookup + map (undefined on miss).
+    }, // End of findActiveWaitlistEntry.
     async updateWaitlistEntry(entry) { // Replace an entry's mutable fields by id (upsert; services guard first).
       sql.updateWaitlistEntry.run(entry.status, entry.offeredAt ?? null, entry.offerExpiresAt ?? null, entry.bookingReference ?? null, entry.id); // Bind lifecycle fields + id.
       return toWaitlistEntry(sql.findWaitlistEntry.get(entry.id)); // Return the stored shape.

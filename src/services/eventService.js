@@ -26,6 +26,10 @@ import { newId } from '../domain/ids.js';
 // requireDate / requireText / requireWholeNumber — the shared field rules (Build 2 extraction).
 import { requireDate, requireText, requireWholeNumber } from '../domain/validation.js';
 
+// DEFAULT_PAGE_SIZE / MAX_PAGE_SIZE: Build 10 event-search paging bounds (20 default, 100 max).
+export const DEFAULT_PAGE_SIZE = 20;
+export const MAX_PAGE_SIZE = 100;
+
 // requireActor(actor): normalise/validate a VERIFIED token actor (guards.js
 // output: {id, role, email}). Routes authenticate via guards; this is the
 // service-level belt-and-braces for direct callers (seed/tests). A bare
@@ -151,5 +155,16 @@ export function createEventService({ repository }) {
       const summaries = await Promise.all(published.map((event) => withTiers(repository, event))); // Fold each published event + tiers into summaries (concurrent reads; order preserved by Promise.all).
       return searchEvents(summaries, criteria, sortBy); // Pure domain filter+sort (Build 2 rules, reused — not copied).
     }, // End of searchPublishedEvents.
+
+    // searchPublishedEventsPage(criteria, sortBy, {limit, offset}): ONE page of the search (Build 10).
+    // Defaults/caps: limit 20 (max 100), offset 0. Invalid paging values are VALIDATION, checked
+    // before any data read. `total` counts ALL matches before slicing, so clients can render
+    // "Showing X–Y of total" and know when to stop asking for more pages.
+    async searchPublishedEventsPage(criteria = {}, sortBy = 'date', { limit, offset } = {}) {
+      const pageSize = limit === undefined ? DEFAULT_PAGE_SIZE : Math.min(requireWholeNumber(limit, 'limit', { min: 1 }), MAX_PAGE_SIZE); // Caller page size, validated whole >=1 then capped at the API maximum (over-large requests clamp, they do not error).
+      const start = offset === undefined ? 0 : requireWholeNumber(offset, 'offset', { min: 0 }); // Caller skip count, validated whole >=0.
+      const all = await this.searchPublishedEvents(criteria, sortBy); // Full filtered+sorted match set (domain rules unchanged; paging is a service concern).
+      return { events: all.slice(start, start + pageSize), total: all.length, limit: pageSize, offset: start }; // Page slice + pre-slice total + effective paging values (offset may exceed total: events simply []).
+    }, // End of searchPublishedEventsPage.
   }; // End of the service interface.
 } // End of createEventService().
