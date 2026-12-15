@@ -48,7 +48,7 @@ Every error has the same shape:
 ```bash
 curl -s -X POST http://localhost:3000/api/events \
   -H 'content-type: application/json' -H "Authorization: Bearer $ORG_TOKEN" \
-  -d '{"title":"Lagos Tech Meetup","city":"Lagos","venue":"Landmark Centre","startsAt":"2026-12-05T17:00:00Z"}'
+  -d '{"title":"Lagos Tech Meetup","city":"Lagos","venue":"Landmark Centre","startsAt":"2027-12-05T17:00:00Z"}'
 ```
 
 `201` with the new draft event. Copy its id:

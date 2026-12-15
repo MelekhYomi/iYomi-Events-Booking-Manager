@@ -487,7 +487,7 @@ export const openApiDocument = { // The complete document returned by GET /opena
           title: { type: 'string', example: 'Lagos Tech Meetup' }, // Required title.
           city: { type: 'string', example: 'Lagos' }, // Required city.
           venue: { type: 'string', example: 'Landmark Centre' }, // Optional venue.
-          startsAt: { type: 'string', format: 'date-time', example: '2026-12-05T17:00:00Z' }, // Required real start instant.
+          startsAt: { type: 'string', format: 'date-time', example: '2027-12-05T17:00:00Z' }, // Required real start instant.
         }, // End of event members.
       }, // End of NewEvent schema.
       EventSummary: { // Public event summary schema.
