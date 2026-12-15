@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------
 // COMMENTING STANDARD: every meaningful line says what it does, what it
 // represents, and WHY it is written that way (see src/domain/errors.js).
-// This file's job: prove the serverless fallback (api/index.js) works as a
+// This file's job: prove the serverless entry (api/[...path].js) works as a
 // judge deployment with NO infrastructure — wrapping its (req, res) handler
 // in a loopback http.Server simulates Vercel's invocation model, then we
 // walk the core judge journey: seeded catalogue, all-role logins, attendee
@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict'; // Strict assertions (failures carry exact diffs).
 import { createServer } from 'node:http'; // Loopback server simulating Vercel's function invocation.
 import { after, before, describe, it } from 'node:test'; // Server lifecycle + suite structure.
-import handler from '../api/index.js'; // The Plan B function under test (seeds itself on import).
+import handler from '../api/[...path].js'; // The catch-all function under test (seeds itself on import).
 
 let server; // Loopback wrapper server (assigned in before).
 let base; // Ephemeral loopback base URL.
@@ -34,7 +34,7 @@ async function call(method, path, { token, body } = {}) { // Tiny fetch wrapper 
   return { status: res.status, json: await res.json().catch(() => null) }; // Parsed result.
 } // End of call().
 
-describe('Plan B serverless fallback (api/index.js)', () => {
+describe('Plan B serverless entry (api/[...path].js)', () => {
   it('serves the seeded catalogue with no signup or infrastructure', async () => {
     const res = await call('GET', '/api/events'); // Anonymous catalogue (judge landing view).
     assert.equal(res.status, 200); // The function answered...
@@ -69,8 +69,18 @@ describe('Plan B serverless fallback (api/index.js)', () => {
   }); // End of journey test.
 
   it('answers /health through the same handler', async () => {
-    const res = await call('GET', '/health'); // Liveness probe (as Vercel would route /api only; handler itself is generic).
+    const res = await call('GET', '/health'); // Liveness probe (direct path; handler passes it through).
     assert.equal(res.status, 200); // Alive.
     assert.equal(res.json.status, 'ok'); // Standard payload.
   }); // End of health test.
+
+  it('normalises the /api/health and /api/openapi.json aliases vercel.json rewrites onto', async () => {
+    const health = await call('GET', '/api/health'); // vercel.json rewrites public /health -> here.
+    assert.equal(health.status, 200); // Alias resolved to the app-root route...
+    assert.equal(health.json.status, 'ok'); // ...with the standard payload.
+    const spec = await call('GET', '/api/openapi.json'); // vercel.json rewrites public /openapi.json -> here (docs.html fetches that URL).
+    assert.equal(spec.status, 200); // Alias resolved...
+    assert.equal(typeof spec.json.openapi, 'string'); // ...to the live OpenAPI document (version field present).
+    assert.ok(spec.json.paths['/api/events']); // ...carrying the real route table.
+  }); // End of alias test.
 }); // End of Plan B suite.

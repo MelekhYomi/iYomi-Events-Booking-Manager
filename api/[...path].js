@@ -1,19 +1,20 @@
 // =============================================================================
-// VibeGate · api/index.js · Deployment Plan B — Vercel serverless fallback
+// VibeGate · api/[...path].js · Deployment — the Vercel serverless entry point
 // -----------------------------------------------------------------------------
 // COMMENTING STANDARD: every meaningful line says what it does, what it
 // represents, and WHY it is written that way (see src/domain/errors.js).
-// This file's job: run the WHOLE app as one Vercel Function when the primary
-// Fly.io deployment (docs/deployment.md) is unavailable — e.g. no payment
-// method for Fly yet. It wires the identical composition root
+// This file's job: run the WHOLE API as one Vercel Function (the primary
+// submission deployment — see docs/deployment.md). The catch-all filename
+// [...path] is load-bearing: Vercel routes every /api/* request here with
+// the ORIGINAL path intact in req.url, whereas a plain api/index.js would
+// only match bare /api. It wires the identical composition root
 // (createVibeGateServer) over the in-memory repository and seeds the judge
 // accounts + catalogue on cold start, so every judge login works with zero
-// infrastructure. PRIMARY mode is unaffected: while vercel.json rewrites
-// /api/* to Fly, those rewrites win and this function stays dormant; delete
-// the rewrites to flip to Plan B (see the Plan B section of deployment.md).
+// infrastructure and no payment method anywhere.
 // HONEST LIMIT: in-memory state is per-instance and resets on cold starts —
-// accounts/bookings created mid-assessment can vanish between visits. That
-// is exactly why Fly is primary and this is the fallback, not the reverse.
+// accounts/bookings created mid-assessment can vanish between visits. The
+// seeded judge logins and catalogue ALWAYS come back on a fresh instance,
+// and the local Node+SQLite server remains the persistent way to run it.
 // =============================================================================
 
 // randomBytes — per-instance fallback signing secrets when the Vercel env
@@ -23,10 +24,10 @@ import { randomBytes } from 'node:crypto';
 // AUTH_SECRET + TICKET_SECRET — validated config (env on Vercel, else undefined).
 import { AUTH_SECRET, TICKET_SECRET } from '../src/config.js';
 
-// createMemoryRepository — the ephemeral store (Plan B has no persistent disk).
+// createMemoryRepository — the ephemeral store (a Function has no persistent disk).
 import { createMemoryRepository } from '../src/repositories/memory.js';
 
-// createVibeGateServer — the identical composition root the Fly server uses.
+// createVibeGateServer — the identical composition root `npm start` uses.
 import { createVibeGateServer } from '../src/server.js';
 
 // seedJudges — judge accounts + catalogue + sample bookings on cold start.
@@ -35,26 +36,46 @@ import { seedJudges } from '../scripts/seed-judges.js';
 const authSecret = AUTH_SECRET ?? randomBytes(32).toString('hex'); // Login-token key: env in real use, per-instance random otherwise.
 const ticketSecret = TICKET_SECRET ?? randomBytes(32).toString('hex'); // QR-token key: SEPARATE from authSecret (Build 9 rule), same fallback logic.
 
-const repository = createMemoryRepository(); // One ephemeral store per function instance (the Plan B limitation, stated above).
+const repository = createMemoryRepository(); // One ephemeral store per function instance (the stated limitation above).
 const server = createVibeGateServer({ repository, authSecret, ticketSecret }); // The full stack (services + routes + shell), not listening — Vercel drives it per request.
 // NOTE: the maintenance job is deliberately NOT started here — a
 // free-running interval would outlive requests in a serverless sandbox;
-// expiry still happens lazily on pay/waitlist paths, and Plan B state
-// resets on cold start anyway.
+// expiry still happens lazily on pay/waitlist paths, and state resets on
+// cold start anyway. (The local server.js entry point DOES start it.)
 
 let seedError; // Sticky seed failure (surfaced as a clean 500, never a half-seeded app silently serving).
 const ready = seedJudges({ repository, authSecret, ticketSecret }) // Seed once per instance...
   .catch((error) => { seedError = error; }); // ...remembering failure instead of rejecting every request with a stack.
 
-// handler(req, res): the Vercel Function entry — wait for the seed, then hand
-// the raw Node request/response pair to the app server's request listener.
+// ALIASES: internal paths vercel.json rewrites the two public root routes
+// onto, so this catch-all Function serves them: GET /health and
+// GET /openapi.json live at the app root in app.js/routes.js, but Vercel
+// only routes /api/* to Functions — hence the /api-prefixed aliases here.
+const ALIASES = { '/api/health': '/health', '/api/openapi.json': '/openapi.json' };
+
+// normalizeUrl(rawUrl): map an alias path back to its app-root path (query
+// string preserved); every other URL passes through unchanged. Unparseable
+// input also passes through (the app shell answers it with its own 400).
+function normalizeUrl(rawUrl) {
+  try { // Parse against a dummy origin to isolate pathname + search...
+    const url = new URL(rawUrl, 'http://localhost'); // ...req.url is always origin-relative on Vercel.
+    const alias = ALIASES[url.pathname]; // Is this one of the two aliased root routes?
+    return alias ? `${alias}${url.search}` : rawUrl; // Aliased: app-root path (+query); otherwise: untouched original.
+  } catch { // Malformed URL: hand it to the shell untouched (it owns the 400).
+    return rawUrl; // End of fallback.
+  } // End of try/catch.
+} // End of normalizeUrl().
+
+// handler(req, res): the Vercel Function entry — wait for the seed, normalise
+// the two aliased root routes, then hand req/res to the app's listener.
 export default async function handler(req, res) {
   await ready; // Never serve before (or instead of failing) the seed completes.
   if (seedError) { // Seeding failed at cold start...
-    console.error('Plan B judge seed failed:', seedError); // ...log the real cause server-side...
+    console.error('Judge seed failed:', seedError); // ...log the real cause server-side...
     res.writeHead(500, { 'content-type': 'application/json' }); // ...answer the standard shape...
     res.end(JSON.stringify({ error: { code: 'INTERNAL', message: 'Server failed to initialise' } })); // ...with no internals leaked.
     return; // Nothing else to do for this request.
   } // End of seed-failure branch.
+  req.url = normalizeUrl(req.url); // /api/health -> /health, /api/openapi.json -> /openapi.json (all else untouched).
   server.emit('request', req, res); // Dispatch into the app (the http.Server is used as a pure request listener here).
 } // End of handler().

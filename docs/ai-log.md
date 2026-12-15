@@ -778,3 +778,30 @@ what you found. Your instructor will read this.
   truthful through the assessment window with zero logic churn, while
   anything a judge *seeds* (curated + bulk + judges) is now relative and
   can never rot.
+
+### Decision: revert Fly primary → Plan B (Vercel serverless) as THE deployment
+- **What I asked:** "lets revert and work with plan b pls — lets get done
+  with it." The Fly.io + Vercel-proxy topology (PR #12) is retired in
+  favour of the serverless Plan B built in PR #13, now promoted to primary.
+- **What changed:** `api/index.js` → `api/[...path].js` (catch-all is
+  load-bearing: a plain index function only matches bare `/api`, while the
+  catch-all receives every `/api/*` with its original path; handler also
+  normalises the `/api/health` + `/api/openapi.json` aliases that
+  `vercel.json` rewrites the public root routes onto). `vercel.json` now
+  carries only those two rewrites (no Fly destinations). `fly.toml`,
+  `Dockerfile`, `.dockerignore` deleted (recoverable from PR #12 history);
+  `docs/deployment.md` rewritten around Plan B (deploy steps = import repo,
+  preset Other, no build command; ephemeral-state limits stated plainly);
+  README deployment section updated. Tests: `test/planb-vercel.test.js`
+  import updated + alias-normalisation case (health payload + live
+  OpenAPI paths through the aliases).
+- **What was wrong (or "nothing"):** my first `vercel.json` rewrite via
+  PowerShell `Out-File` left a UTF-8 BOM that strict JSON.parse rejects —
+  caught by the parse check, rewritten BOM-free before commit. Also
+  verified every frontend page link uses explicit `.html` URLs, so Vercel
+  static serving needs no clean-URL rewrites.
+- **Rules I was unsure about:** whether "revert" meant deleting the Fly
+  files from the repo — decided yes for the deployment config (keeping
+  dead config invites judges to follow the wrong runbook), while the
+  decision + recovery path are documented in deployment.md/ai-log here.
+  Application code (SQLite server for local runs) is untouched either way.
