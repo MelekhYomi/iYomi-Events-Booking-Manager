@@ -105,6 +105,33 @@ Then open the Fly URL in a browser and run the judge walkthrough above.
 Verify the Vercel URL: home page loads styled, the catalogue lists the
 seeded events (proves the proxy), and each judge login above works.
 
+## Plan B — if Fly.io gives any trouble (no card / no account needed)
+
+`api/index.js` runs the identical app as a single Vercel Function over the
+in-memory repository, seeding the judge accounts + catalogue **on cold
+start** (`scripts/seed-judges.js`). It works with a free Vercel account
+only — no Fly account, no payment method, no database to manage. It is
+already in the repo and test-verified (`test/planb-vercel.test.js`); in
+primary mode it stays dormant because `vercel.json`'s rewrites to Fly win.
+
+To flip to Plan B (under a minute):
+
+1. Empty the `rewrites` array in `vercel.json` (keep the `$schema` line) —
+   `/api/*` then routes to the `api/index.js` Function instead of Fly.
+2. (Optional) In Vercel → Settings → Environment Variables, set
+   `AUTH_SECRET` and `TICKET_SECRET` (long random values) so tokens stay
+   valid for the life of each instance; unset means per-instance random.
+3. Redeploy on Vercel. Judge logins + seeded catalogue are live immediately.
+
+**Known Plan B limits (why Fly stays primary):** state is in-memory per
+function instance — data created during judging (a judge-published event, a
+new booking) can disappear when an instance cold-starts or requests land on
+a fresh instance, and logins/QRs only verify within the instance that
+issued them. The seeded judge accounts and catalogue *do* come back on every
+cold start, so a judge can always log in and demo the full journey within
+one sitting. If Fly is merely delayed (not abandoned), restore the rewrites
+and redeploy to return to the persistent setup.
+
 ## 3. Smoke checklist (run on BOTH URLs before submitting)
 
 - [ ] `/health` returns `{"status":"ok"}`
