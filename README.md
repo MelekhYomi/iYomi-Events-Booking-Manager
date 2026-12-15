@@ -96,12 +96,13 @@ Use an organizer account to publish a one-seat tier. One attendee can book and p
 
 Unpaid bookings also expire after 15 minutes. A periodic maintenance job and lazy expiry checks release seats and pass offers onward.
 
-## Deployment (Vercel + Fly.io)
+## Deployment (Vercel serverless)
 
-The submission is deployed twice from this repository (full runbook in [`docs/deployment.md`](docs/deployment.md)):
+The submission deploys to **Vercel** as one serverless deployment of this repository (full runbook in [`docs/deployment.md`](docs/deployment.md)):
 
-- **Fly.io** runs the unchanged Node + SQLite server on one Machine with a persistent volume (`DATABASE_PATH=/data/ticketing.db`) — the authoritative judge deployment where accounts and data persist. Run `npm run seed:judges` there once for the judge logins above.
-- **Vercel** serves the static `public/` UI and rewrites `/api/*`, `/health` and `/openapi.json` to the Fly backend (`vercel.json`), so the Vercel URL gives the identical, fully persistent experience. (SQLite cannot persist on Vercel Functions' ephemeral filesystem, which is why the API stays on Fly.)
+- **Static UI:** Vercel serves `public/` directly (all page links use explicit `.html` URLs).
+- **API:** `api/[...path].js` is a catch-all Vercel Function wiring the identical composition root (`createVibeGateServer`) over the in-memory repository; it seeds the judge accounts and catalogue on cold start, so every judge login above works with zero infrastructure and no payment method. `vercel.json` adds only the `/health` and `/openapi.json` rewrites onto the Function.
+- **Honest limit:** Function state is per-instance ephemeral — seeded logins/catalogue always return on a fresh instance, but data created mid-assessment can reset between visits. The persistent equivalent is local: `npm run seed:judges && npm start` runs the same app on SQLite (`data/ticketing.db`).
 
 ## The three hard problems and how VibeGate solves them
 
