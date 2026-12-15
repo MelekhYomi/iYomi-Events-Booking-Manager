@@ -30,6 +30,15 @@ demo credentials for assessment only**; do not reuse elsewhere.
 | Attendee 2 | `attendee2@vibegate.demo` | `VibeGateAttendee26!` | Holds the only Kano Design Workshop seat (paid) — that tier is sold out, waitlist open. |
 | Staff | `staff@vibegate.demo` | `VibeGateStaff26!` | Door check-in for any event. |
 
+**Using several roles at once:** sessions are stored per browser profile
+(`localStorage`), so two tabs of the *same* window share one login — judge
+each role from a **separate incognito/private window** (or log out/in
+sequentially in one window). There is no live push: after the organizer
+publishes or changes something, refresh (or re-search) the attendee tab to
+see it — the same fetch-on-navigation behaviour as the instructor's own
+UI. Within one sitting on a warm instance all tabs share the same state
+instantly on their next fetch.
+
 Suggested judge walkthroughs (all within one sitting):
 
 - **Organizer:** log in → Organizer Dashboard → create an event, add a tier, publish → it appears on Home for everyone.

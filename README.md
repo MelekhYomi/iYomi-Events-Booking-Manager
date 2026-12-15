@@ -83,7 +83,7 @@ npm run seed:judges
 | Attendee 2 | `attendee2@vibegate.demo` | `VibeGateAttendee26!` |
 | Staff | `staff@vibegate.demo` | `VibeGateStaff26!` |
 
-The seed is idempotent and also publishes a five-event catalogue owned by the judge organizer (with future dates), a paid Lagos Tech Meetup booking for attendee one (QR ready for a staff check-in demo), and the single sold-out Kano Design Workshop seat held by attendee two (waitlist demo). These are public demo credentials for assessment only — see `docs/deployment.md`.
+The seed is idempotent and also publishes a five-event catalogue owned by the judge organizer (with future dates), a paid Lagos Tech Meetup booking for attendee one (QR ready for a staff check-in demo), and the single sold-out Kano Design Workshop seat held by attendee two (waitlist demo). These are public demo credentials for assessment only — see `docs/deployment.md`. Judging tip: run each role from a separate incognito/private window (sessions are per browser profile), and refresh a tab after another role makes a change — updates appear on the next fetch, there is no live push.
 
 ### Refund and waitlist scenario
 
