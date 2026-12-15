@@ -708,3 +708,40 @@ what you found. Your instructor will read this.
   Whether to add `refundCents` persistence (his Build 10 stores it; we
   deliberately keep re-deriving it via the pure policy + quote endpoint,
   which cannot drift).
+
+## Post-Build-10 deployment prep (branch `deploy/judge-mode`)
+
+### Prompt: judge-proof public deployment — fixed logins for every role
+- **What I asked:** judges must not sign up. Provide ready logins for
+  organizer (publish events), attendee (see/book/pay), and staff (verify
+  attendee claims), persisting on a public deployment — Fly.io volume for
+  the existing Node+SQLite server, with Vercel as the public front door;
+  one account per role plus a second attendee.
+- **What came back:** `scripts/seed-judges.js` (`npm run seed:judges`) —
+  idempotent, seeds through the real auth/event/booking services: four
+  judge accounts, a five-event future-dated catalogue owned by the judge
+  organizer, a paid attendee-one booking (door-ready QR), and attendee
+  two holding the only Kano workshop seat (sold-out waitlist demo).
+  Deployment config: `Dockerfile`, `.dockerignore`, `fly.toml` (one
+  machine, volume at `/data`, `DATABASE_PATH` + `/health` check),
+  `vercel.json` (static UI + `/api`/`/health`/`/openapi.json` rewrites to
+  Fly), and `docs/deployment.md` (runbook + judge walkthrough + smoke
+  checklist). README gained the judge-accounts table; noted my first
+  instinct (Render free + keep-awake ping) was rejected because a ping
+  stops spin-down but not ephemeral-filesystem data loss.
+- **What was wrong (or "nothing"):** One latent trap caught anew: the
+  Build 5 curated seed dates (Dec 2026) are now in the past relative to
+  seeding day, so the judge catalogue computes dates relative to `now`
+  (tested: every seeded event starts after the frozen seed instant).
+  Verified before commit: new `test/judge-seed.test.js` (5 tests — all
+  four logins authenticate with the published passwords, catalogue
+  published + future-dated, both sample bookings paid, second seed run a
+  byte-identical no-op) and a temporary HTTP smoke over a real SQLite
+  file: 4/4 logins 200, catalogue total=5, attendee ticket paid, staff
+  check-in 200 then duplicate scan 409 `ALREADY_CHECKED_IN`, `/health`
+  and `/` 200 (smoke script deleted after use). Full suite re-run below.
+- **Rules I was unsure about:** whether the Vercel deployment should be a
+  serverless in-memory app — rejected: Vercel Functions can't persist a
+  file database (instance-local `/tmp` only), so judge data would vanish
+  on cold starts; rewriting `/api/*` to the Fly backend keeps one
+  database and one consistent judge experience on both URLs.

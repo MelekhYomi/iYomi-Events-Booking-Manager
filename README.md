@@ -66,7 +66,24 @@ The suite uses Node's built-in test runner. GitHub Actions runs the same command
 6. Open **My Tickets** to see the booking and, after payment, its signed QR code.
 7. Sign up/login as **staff**, open **Door Check-in**, select the same event, and paste or scan the QR token. The first scan admits the ticket; a second scan is refused with the first check-in time.
 
-A fresh clone contains no user accounts. The seed script creates sample events only; users must sign up through the application.
+A fresh clone contains no user accounts by default — `npm run seed` creates sample events only, and regular users sign up through the application. For assessment/demo deployments, `npm run seed:judges` additionally creates ready-made judge accounts for every role (see next section), so nobody has to sign up to see the full experience.
+
+### Judge accounts (no signup needed)
+
+Run once against any fresh database (locally or on the deployed host):
+
+```bash
+npm run seed:judges
+```
+
+| Role | Email | Password |
+|---|---|---|
+| Organizer | `organizer@vibegate.demo` | `VibeGateOrganizer26!` |
+| Attendee | `attendee@vibegate.demo` | `VibeGateAttendee26!` |
+| Attendee 2 | `attendee2@vibegate.demo` | `VibeGateAttendee26!` |
+| Staff | `staff@vibegate.demo` | `VibeGateStaff26!` |
+
+The seed is idempotent and also publishes a five-event catalogue owned by the judge organizer (with future dates), a paid Lagos Tech Meetup booking for attendee one (QR ready for a staff check-in demo), and the single sold-out Kano Design Workshop seat held by attendee two (waitlist demo). These are public demo credentials for assessment only — see `docs/deployment.md`.
 
 ### Refund and waitlist scenario
 
@@ -78,6 +95,13 @@ Use an organizer account to publish a one-seat tier. One attendee can book and p
 4. Accepting creates a pending booking that can then be paid through **Pay now**.
 
 Unpaid bookings also expire after 15 minutes. A periodic maintenance job and lazy expiry checks release seats and pass offers onward.
+
+## Deployment (Vercel + Fly.io)
+
+The submission is deployed twice from this repository (full runbook in [`docs/deployment.md`](docs/deployment.md)):
+
+- **Fly.io** runs the unchanged Node + SQLite server on one Machine with a persistent volume (`DATABASE_PATH=/data/ticketing.db`) — the authoritative judge deployment where accounts and data persist. Run `npm run seed:judges` there once for the judge logins above.
+- **Vercel** serves the static `public/` UI and rewrites `/api/*`, `/health` and `/openapi.json` to the Fly backend (`vercel.json`), so the Vercel URL gives the identical, fully persistent experience. (SQLite cannot persist on Vercel Functions' ephemeral filesystem, which is why the API stays on Fly.)
 
 ## The three hard problems and how VibeGate solves them
 
