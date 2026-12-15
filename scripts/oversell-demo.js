@@ -47,6 +47,10 @@ function cleanupDb() {
   for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(`${dbPath}${suffix}`, { force: true }); // force: missing sidecars are fine.
 } // End of cleanupDb().
 
+// ORGANIZER: the setup actor in the verified-token shape {id, role} the
+// services have required since Build 7 (bare strings are rejected UNAUTHENTICATED).
+const ORGANIZER = { id: 'org-demo', role: 'organizer' };
+
 // main(): set up the 1-seat show, race 50 buyers, then audit the database.
 async function main() {
   console.log('🎟️  VibeGate — oversell demo: 50 buyers, 1 seat\n'); // Announce the experiment.
@@ -57,15 +61,15 @@ async function main() {
   let tierId; // The contested tier's id (assigned during setup).
   try { // Setup + race; finally closes the repo so the file can be re-read/deleted.
     // --- Setup: one published show, one seat total -------------------------------------
-    const draft = await events.createEvent('org-demo', { title: 'Last Seat Show', city: 'Lagos', venue: 'Demo Arena', startsAt: '2026-12-05T17:00:00Z' }); // The show (draft)...
-    const tier = await events.addTier('org-demo', draft.id, { name: 'Only Seat', priceCents: 100000, capacity: 1 }); // ...with EXACTLY ONE seat (₦1,000)...
+    const draft = await events.createEvent(ORGANIZER, { title: 'Last Seat Show', city: 'Lagos', venue: 'Demo Arena', startsAt: '2027-12-05T17:00:00Z' }); // The show (draft)...
+    const tier = await events.addTier(ORGANIZER, draft.id, { name: 'Only Seat', priceCents: 100000, capacity: 1 }); // ...with EXACTLY ONE seat (₦1,000)...
     tierId = tier.id; // Remember the contested tier.
-    await events.publishEvent('org-demo', draft.id); // ...open for booking.
+    await events.publishEvent(ORGANIZER, draft.id); // ...open for booking.
 
     // --- The race: 50 simultaneous single-seat bookings ----------------------------------
     console.log(`  unleashing ${RACERS} simultaneous bookings for 1 seat…`); // The starting gun.
     const outcomes = await Promise.allSettled( // allSettled: collect every result (bookings reject SOLD_OUT — we want counts, not a first-failure abort).
-      Array.from({ length: RACERS }, (_, index) => bookings.book(`racer-${index}`, { tierId, quantity: 1 })), // 50 distinct attendees, 1 ticket each, fired together.
+      Array.from({ length: RACERS }, (_, index) => bookings.book({ id: `racer-${index}`, role: 'attendee' }, { tierId, quantity: 1 })), // 50 distinct attendee actors, 1 ticket each, fired together.
     ); // End of race.
     const successes = outcomes.filter((outcome) => outcome.status === 'fulfilled'); // Winners (promises that resolved to a booking).
     const soldOuts = outcomes.filter((outcome) => outcome.status === 'rejected' && outcome.reason?.code === 'SOLD_OUT'); // Correct refusals...

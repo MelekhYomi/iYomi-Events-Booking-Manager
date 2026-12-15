@@ -37,12 +37,15 @@ const KINDS = ['Tech Meetup', 'Design Summit', 'Afrobeats Night', 'Book Fair', '
 const THEMES = ['Golden', 'Midnight', 'Harmattan', 'Sunrise', 'Rooftop', 'Open Air', 'Founders', 'Community', 'Future', 'Heritage', 'Neon', 'Savanna', 'Lagoon', 'Unity', 'Summit', 'Rhythm']; // Title prefixes.
 const TIER_NAMES = ['General', 'Regular', 'Early Bird', 'VIP', 'Student', 'Table for 4', 'Backstage']; // Tier name pool (shuffled per event).
 
-// addBulkEvents(db, organizerId, count, firstNumber): insert `count` events + tiers in ONE transaction.
+// addBulkEvents(db, organizerId, count, firstNumber, { baseDate }): insert `count` events + tiers in ONE transaction.
 // Returns the number of tiers inserted. Titles end in " #n" (n from firstNumber) for easy identification.
-export function addBulkEvents(db, organizerId, count, firstNumber = 1) {
+// baseDate anchors the ~18-month date spread (default: today, UTC midnight) —
+// relative on purpose, so bulk catalogues never rot into the past the way the
+// original fixed Dec-2026 base eventually would; titles/tiers stay deterministic.
+export function addBulkEvents(db, organizerId, count, firstNumber = 1, { baseDate = new Date() } = {}) {
   const insertEvent = db.prepare('INSERT INTO events (id, organizer_id, title, city, venue, starts_at, status) VALUES (?, ?, ?, ?, ?, ?, ?)'); // Parameterised event insert (prepared once).
   const insertTier = db.prepare('INSERT INTO ticket_tiers (id, event_id, name, price_cents, capacity, sold) VALUES (?, ?, ?, ?, ?, ?)'); // Parameterised tier insert.
-  const firstDay = Date.UTC(2026, 11, 1); // Bulk catalogue starts 1 Dec 2026 (deterministic date spread).
+  const firstDay = Date.UTC(baseDate.getUTCFullYear(), baseDate.getUTCMonth(), baseDate.getUTCDate()); // Bulk catalogue starts at baseDate's UTC midnight (deterministic spread from seeding day).
   let tiers = 0; // Tier counter for the caller's report.
   db.exec('BEGIN'); // One transaction: bulk seeding is all-or-nothing (never a half-written catalogue).
   try { // Guarded body: any failure rolls the whole batch back.

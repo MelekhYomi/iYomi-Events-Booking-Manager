@@ -37,7 +37,7 @@ function naira(cents) {
   return `₦${(cents / 100).toLocaleString('en-NG')}`; // Whole kobo → naira for display only; storage stays whole cents.
 } // End of naira().
 
-// whenText(iso): "2026-12-05T17:00:00.000Z" -> "5 Dec 2026, 17:00" (UTC parts).
+// whenText(iso): "2027-12-05T17:00:00.000Z" -> "5 Dec 2027, 17:00" (UTC parts).
 function whenText(iso) {
   const date = new Date(iso); // Parse the stored ISO instant.
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; // Short month names for display.
@@ -45,7 +45,7 @@ function whenText(iso) {
   const month = months[date.getUTCMonth()]; // Month name via the lookup table.
   const hours = String(date.getUTCHours()).padStart(2, '0'); // 24h hour, zero-padded ("09", not "9").
   const minutes = String(date.getUTCMinutes()).padStart(2, '0'); // Minutes, zero-padded likewise.
-  return `${day} ${month} ${date.getUTCFullYear()}, ${hours}:${minutes}`; // One human line, e.g. "5 Dec 2026, 17:00".
+  return `${day} ${month} ${date.getUTCFullYear()}, ${hours}:${minutes}`; // One human line, e.g. "5 Dec 2027, 17:00".
 } // End of whenText().
 
 // showEvent(event): print ONE summary as a single scannable line.
@@ -94,15 +94,15 @@ function makeShow(title, city, venue, startsAt, tiers, { publish = true } = {}) 
   return event; // ...handed back for the beats that need its id.
 } // End of makeShow().
 
-makeShow('Lagos Tech Meetup', 'Lagos', 'Landmark Centre', '2026-12-05T17:00:00Z', [{ name: 'General', priceCents: 500000, capacity: 100 }]); // ₦5,000, 100 seats.
-makeShow('Abuja Jazz Night', 'Abuja', 'Continental Hall', '2026-12-06T19:00:00Z', [ // Two tiers — cheapest (₦2,500) drives price results.
+makeShow('Lagos Tech Meetup', 'Lagos', 'Landmark Centre', '2027-12-05T17:00:00Z', [{ name: 'General', priceCents: 500000, capacity: 100 }]); // ₦5,000, 100 seats.
+makeShow('Abuja Jazz Night', 'Abuja', 'Continental Hall', '2027-12-06T19:00:00Z', [ // Two tiers — cheapest (₦2,500) drives price results.
   { name: 'General', priceCents: 250000, capacity: 50 }, // ₦2,500 × 50.
   { name: 'VIP', priceCents: 750000, capacity: 10 }, // ₦7,500 × 10.
 ]); // End of Jazz fixture.
-makeShow('Lagos Food Fair', 'Lagos', 'Lekki Market Square', '2026-12-05T09:00:00Z', [{ name: 'Entry', priceCents: 0, capacity: 500 }]); // Free × 500.
-const readers = makeShow('Ibadan Book Reading', 'Ibadan', 'Ibadan City Library', '2026-12-05T17:00:00Z', [{ name: 'General', priceCents: 100000, capacity: 2 }]); // ₦1,000 × 2 — about to sell out.
-makeShow('Secret Draft Show', 'Lagos', 'Hidden Warehouse', '2026-12-01T10:00:00Z', [{ name: 'General', priceCents: 100, capacity: 5 }], { publish: false }); // Draft — must stay invisible below.
-const emptyShow = createEvent(store, { title: 'Empty Shopfront', city: 'Enugu', venue: 'TBD', startsAt: '2026-12-20T18:00:00Z', organizerId: 'org-demo' }); // Tierless draft — the INVALID_STATE beat (deliberately NO addTier call).
+makeShow('Lagos Food Fair', 'Lagos', 'Lekki Market Square', '2027-12-05T09:00:00Z', [{ name: 'Entry', priceCents: 0, capacity: 500 }]); // Free × 500.
+const readers = makeShow('Ibadan Book Reading', 'Ibadan', 'Ibadan City Library', '2027-12-05T17:00:00Z', [{ name: 'General', priceCents: 100000, capacity: 2 }]); // ₦1,000 × 2 — about to sell out.
+makeShow('Secret Draft Show', 'Lagos', 'Hidden Warehouse', '2027-12-01T10:00:00Z', [{ name: 'General', priceCents: 100, capacity: 5 }], { publish: false }); // Draft — must stay invisible below.
+const emptyShow = createEvent(store, { title: 'Empty Shopfront', city: 'Enugu', venue: 'TBD', startsAt: '2027-12-20T18:00:00Z', organizerId: 'org-demo' }); // Tierless draft — the INVALID_STATE beat (deliberately NO addTier call).
 const ibadanTierIds = readers.tierIds; // Ibadan's tier id(s), to sell the tier out next.
 bookTickets(store, ibadanTierIds[0], 'demo-user', 2); // Buy BOTH Ibadan seats → the sold-out event (onlyAvailable beat).
 
@@ -136,7 +136,7 @@ heading('3 · Search & filter (S05) — edit the criteria in the code and re-run
 showList('q = "JAZZ" (title/venue text, any case):', filterEvents(summaries, { q: 'JAZZ' })); // Text search: only Abuja Jazz Night.
 showList('q = "landmark" (matches the VENUE):', filterEvents(summaries, { q: 'landmark' })); // Venue search: Lagos Tech Meetup at Landmark Centre.
 showList('city = "lagos" (exact city, any case):', filterEvents(summaries, { city: 'lagos' })); // City filter: the two Lagos events.
-showList('from/to = 2026-12-05 only (date-only "to" = whole day):', filterEvents(summaries, { from: '2026-12-05', to: '2026-12-05' })); // All three Dec-5 events, incl. the 17:00 ones.
+showList('from/to = 2027-12-05 only (date-only "to" = whole day):', filterEvents(summaries, { from: '2027-12-05', to: '2027-12-05' })); // All three Dec-5 events, incl. the 17:00 ones.
 showList('maxPriceCents = 300000 (₦3,000), sorted by price:', searchEvents(summaries, { maxPriceCents: 300000 }, 'price')); // Cheapest-tier cap + price order: Free, ₦1,000, ₦2,500 (Tech ₦5,000 excluded).
 showList('onlyAvailable = true (sold-out hidden):', filterEvents(summaries, { onlyAvailable: true })); // Ibadan Book Reading (0 seats) drops out.
 

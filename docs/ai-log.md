@@ -745,3 +745,36 @@ what you found. Your instructor will read this.
   file database (instance-local `/tmp` only), so judge data would vanish
   on cold starts; rewriting `/api/*` to the Fly backend keeps one
   database and one consistent judge experience on both URLs.
+
+### Follow-up (same branch, pre-merge): seed dates rot + oversell demo fix + Plan B
+- **What I asked:** adjust the stale Build 5 fixture dates (and anything
+  similar), explain Fly's "card" requirement, and prepare an alternative
+  ASAP in case Fly gives issues.
+- **What came back:** (1) `scripts/seed.js` dates are now relative to
+  seeding day (same `futureIso` pattern as the judge seed) — verified on a
+  temp DB: 33 seeded events, 0 in the past. `scripts/lib/bulkEvents.js`
+  gained a `baseDate` option (default today UTC) so the 18-month spread
+  never rots; titles/tiers stay deterministic. Demo/benchmark/oversell
+  fixture dates bumped 2026-12 → 2027-12 (demos are frozen-clock
+  artefacts — Build 8/9 demos intentionally untouched). (2) **Latent bug
+  caught:** `npm run oversell` crashed with UNAUTHENTICATED — it still
+  passed bare-string actors, rejected since Build 7; fixed to
+  `{id, role}` actors, now prints the expected SAFE verdict
+  (1 succeeded / 49 SOLD_OUT). `demo`, `demo:build2`, `demo:build4`, and
+  `benchmark` re-run clean. (3) **Plan B:** `api/index.js` — the identical
+  composition root as a Vercel Function over the memory repository with
+  judge-seed-on-cold-start; dormant while `vercel.json` rewrites point at
+  Fly, flippable by emptying the rewrites (documented, with honest
+  per-instance-state limits). Proven by `test/planb-vercel.test.js`
+  (handler wrapped in a loopback server: catalogue, all-role logins,
+  QR mint, staff check-in + duplicate refusal, /health).
+- **What was wrong (or "nothing"):** the oversell crash above was already
+  broken before this session's date change (verified: the failure is the
+  actor shape, not the date); my first Plan B draft comment contained a
+  stray non-English word, caught on re-read and fixed before commit.
+- **Rules I was unsure about:** whether to make the historical Build 1/2
+  demos relative-dated too — decided no: they are frozen teaching
+  artefacts with interlocking filter examples; a one-year bump keeps them
+  truthful through the assessment window with zero logic churn, while
+  anything a judge *seeds* (curated + bulk + judges) is now relative and
+  can never rot.
