@@ -17,6 +17,7 @@
     "demo:build9": "node scripts/demo-build9.js",
     "demo:build10": "node scripts/demo-build10.js",
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
+    "seed:judges": "node --disable-warning=ExperimentalWarning scripts/seed-judges.js",
     "seed:bulk": "node --disable-warning=ExperimentalWarning scripts/seed-bulk.js",
     "oversell": "node --disable-warning=ExperimentalWarning scripts/oversell-demo.js",
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
