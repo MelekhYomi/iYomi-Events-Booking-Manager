@@ -805,3 +805,28 @@ what you found. Your instructor will read this.
   dead config invites judges to follow the wrong runbook), while the
   decision + recovery path are documented in deployment.md/ai-log here.
   Application code (SQLite server for local runs) is untouched either way.
+
+### Decision: keep Plan B as-is (no shared DB, no polling) — option 3 of 3
+- **What I asked:** whether the in-memory deployment forces judges into
+  simultaneous tabs with instant cross-role reflection, whether that was
+  why the instructor later used React, and confirmation that all judge
+  passwords will be captured in the submission. Offered three closings:
+  (1) shared hosted DB + polling, (2) polling only, (3) leave Plan B as-is.
+- **What came back:** honest split of the concern — simultaneous roles
+  need separate incognito windows because sessions live in per-profile
+  `localStorage` (true in every deployment, Fly included); cross-tab
+  "instant" reflection works on next fetch within a warm instance but
+  there is no live push anywhere in the app. The React hypothesis was
+  checked against his `event-ui` source: zero hits for polling/websockets/
+  intervals, his `useEvents` hook fetches on filter change only, same
+  Node+SQLite backend, commits about moving the UI in + surfacing load
+  errors — React was an architecture step, not a realtime/persistence fix,
+  and that branch has no auth pages at all. **Decision: option 3.** Plan B
+  stays as-is; this entry + one guidance paragraph in `docs/deployment.md`
+  and `README.md` (separate incognito window per role; refresh after
+  another role's change) record why. All four judge passwords remain in
+  the README table, deployment doc, and will be repeated in the final
+  submission text.
+- **What was wrong (or "nothing"):** my framing initially blurred two
+  distinct issues (per-profile sessions vs instance-ephemeral state);
+  separated above. Nothing in the app changed for this decision.
