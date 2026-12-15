@@ -1892,7 +1892,7 @@
           "startsAt": {
             "type": "string",
             "format": "date-time",
-            "example": "2026-12-05T17:00:00Z"
+            "example": "2027-12-05T17:00:00Z"
           }
         }
       },
