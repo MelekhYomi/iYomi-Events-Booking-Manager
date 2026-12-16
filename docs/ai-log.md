@@ -830,3 +830,43 @@ what you found. Your instructor will read this.
 - **What was wrong (or "nothing"):** my framing initially blurred two
   distinct issues (per-profile sessions vs instance-ephemeral state);
   separated above. Nothing in the app changed for this decision.
+
+### Prompt: Vercel deploy fails (500s + "taking forever") — diagnose + fix
+- **What I asked:** the first Vercel deployment failed; after (apparently)
+  deploying, pages take forever to open. Screenshot showed the Vercel
+  dashboard itself still skeleton-loading.
+- **What I found:** live probes of the production URL returned HTTP 500 on
+  BOTH `/` and `/health` — the function crashes at cold start (the dashboard
+  slowness was a separate display symptom). Locally the identical handler
+  works perfectly on Node 26 with no flags (health 200, seeded catalogue,
+  all-role logins, event creation), so the defect is Vercel-bundling-specific:
+  `api/[...path].js` statically imports `src/server.js`, which statically
+  imported the SQLite repository → `src/db/connection.js` runs
+  `readFileSync(schema.sql)` at module-evaluation time. Vercel's tracer does
+  not reliably include files loaded via `readFileSync`, and the experimental
+  `node:sqlite` driver should never be evaluated by a function that uses an
+  in-memory store. (Dashboard logs were unreachable from here — the in-app
+  browser kept crashing on Vercel dashboard pages — so the fix targets the
+  proven local-vs-deployed divergence directly.)
+- **What came back:** lazy-loading restructure, behaviour-preserving
+  everywhere else. `src/server.js`: static sqlite import replaced with
+  `createMemoryRepository` (eager, dependency-free) + `defaultRepository()`
+  (async, dynamically imports sqlite ONLY on the entry-point branch) +
+  `peekDefaultRepository()` (sync default for the factory signature, so
+  `createVibeGateServer` stays synchronous for all existing callers);
+  `startServer` is now async (resolves the default repo, then builds);
+  the bottom entry guard still calls it when run directly.
+  `scripts/seed-judges.js`: same treatment — sqlite dynamically imported
+  inside `main()` only. Verified: 162/162 tests; `npm start` still creates
+  and serves the persistent SQLite file; `seed:judges` CLI unchanged;
+  `demo:build3 --serve` path unaffected (no-arg factory now defaults to
+  memory, the documented import behaviour); importing `src/server.js`
+  loads ZERO sqlite modules; handler journey (health/events/logins)
+  passes with no env vars and no warning-suppression flag.
+- **What was wrong (or "nothing"):** my first attempt this session made
+  `createVibeGateServer` async and destructured defaults in a way that
+  would have IGNORED caller-passed options — caught on re-read before any
+  test ran, reverted via git checkout, and redone with the sync-peek design
+  above. An earlier hypothesis (Node version/`node:sqlite` import alone)
+  was tested and disproven (import works fine locally on Node 26) — the
+  schema.sql trace gap is the load-bearing difference.

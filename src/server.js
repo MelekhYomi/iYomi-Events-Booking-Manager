@@ -27,9 +27,14 @@ import { AUTH_SECRET, DATABASE_PATH, PORT, TICKET_SECRET } from './config.js';
 // randomBytes — per-boot fallback signing secret when AUTH_SECRET is unset (dev only).
 import { randomBytes } from 'node:crypto';
 
-// createSqliteRepository — the Build 5 default data store (file-backed SQLite
-// behind the same async interface as memory.js; services untouched by the swap).
-import { createSqliteRepository } from './repositories/sqlite.js';
+// createMemoryRepository — the in-memory data store. This is imported EAGERLY
+// (it is dependency-free) because it backs the no-argument default below; the
+// SQLite store is loaded LAZILY inside defaultRepository() instead, so that
+// merely importing this module — as the Vercel serverless entry does — never
+// evaluates node:sqlite or reads schema.sql at cold start (the bundler does
+// not trace files loaded via readFileSync, and the experimental sqlite driver
+// has no business in a function that never opens a database file).
+import { createMemoryRepository } from './repositories/memory.js';
 
 // createMockPaymentGateway — the pretend payment provider (tok_success pays).
 import { createMockPaymentGateway } from './lib/mockPaymentGateway.js';
@@ -58,12 +63,46 @@ import { createMaintenanceJob } from './jobs/maintenance.js';
 // createCheckinService — door admissions over signed QR tokens (Build 9).
 import { createCheckinService } from './services/checkinService.js';
 
+// defaultRepository(): the repository used when the caller injects none.
+// Called ONLY from the entry-point path (startServer / the bottom guard):
+// when this module is the main module (`node src/server.js`, i.e. `npm start`)
+// the default is the persistent SQLite file — dynamically imported so the
+// sqlite driver and its schema.sql read happen on demand, never at import.
+// When this module is merely IMPORTED (tests, demos, the Vercel function),
+// a dependency-free memory repository is the default instead. Returns a
+// promise because the sqlite branch needs the dynamic import to resolve.
+let cachedDefaultRepository; // The lazily-built default store (undefined until first asked).
+async function defaultRepository() { // Async: the sqlite module is imported on first use only.
+  if (cachedDefaultRepository) return cachedDefaultRepository; // Already built: reuse (one store per process, as before).
+  const isEntryPoint = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href; // Am I the main module (`node src/server.js`)?
+  cachedDefaultRepository = isEntryPoint // Direct run -> persistent file store; mere import -> memory store.
+    ? (await import('./repositories/sqlite.js')).createSqliteRepository({ path: DATABASE_PATH }) // The Build 5 default (SQLite behind the same async interface as memory.js).
+    : createMemoryRepository(); // Imported (tests/demos/serverless): serve from memory unless a repo is injected.
+  return cachedDefaultRepository; // The cached default for subsequent calls.
+} // End of defaultRepository().
+
+// peekDefaultRepository(): the SYNCHRONOUS default-repository decision used
+// by the factory's parameter default, so createVibeGateServer stays sync for
+// its many existing callers. It returns the store defaultRepository() has
+// already resolved when one exists; otherwise it builds the MEMORY store
+// (the import path). The sqlite branch is only ever reached through
+// startServer()/the entry guard, which await defaultRepository() FIRST and
+// then pass the resolved repository in explicitly — so no-argument factory
+// calls from imported modules (tests/demos/serverless) always get memory,
+// and the real entry point always gets the persistent file.
+function peekDefaultRepository() { // Synchronous peek at the (possibly not-yet-built) default store.
+  if (cachedDefaultRepository) return cachedDefaultRepository; // Resolved already (entry-point path): hand it straight over.
+  return createMemoryRepository(); // Not resolved (mere import): memory store — sqlite is never touched from here.
+} // End of peekDefaultRepository().
+
 // createVibeGateServer(options): THE composition root — build a configured,
-// not-yet-listening server. Defaults wire the full Build 4 stack (memory
-// repository + mock gateway + both services + API routes + HTTP shell);
-// tests/callers may inject their own repository/gateway/router/public dir.
+// not-yet-listening server. Defaults wire the full Build 4 stack (mock
+// gateway + both services + API routes + HTTP shell); the default repository
+// comes from peekDefaultRepository() above, and every caller may inject
+// their own repository/gateway/router/public dir (tests, demos and the
+// Vercel entry do).
 export function createVibeGateServer({
-  repository = createSqliteRepository({ path: DATABASE_PATH }), // Default data store: the persistent SQLite file (tests inject ':memory:' or memory repos).
+  repository = peekDefaultRepository(), // Default data store (see peekDefaultRepository: build synchronously from what defaultRepository has decided).
   paymentGateway = createMockPaymentGateway(), // Default payments: the mock provider (tok_success/tok_declined).
   authSecret = AUTH_SECRET ?? randomBytes(32).toString('hex'), // Token signing secret: env in real deployments; random per-boot fallback for class demos (logins reset on restart — warned in startServer).
   ticketSecret = TICKET_SECRET ?? randomBytes(32).toString('hex'), // QR signing secret (SEPARATE from authSecret by design; same env-or-random fallback + warning).
@@ -85,11 +124,15 @@ export function createVibeGateServer({
   return server; // The wired server (listening is startServer's job, or the caller's in tests).
 } // End of createVibeGateServer().
 
-// startServer(port): create + listen, with a readiness log line and graceful
-// shutdown on SIGINT/SIGTERM (Ctrl-C in dev, stop signals in hosting).
-// Returns the listening server so tests/scripts can close it themselves.
-export function startServer(port = PORT) {
-  const server = createVibeGateServer(); // The full VibeGate stack (SQLite file + services + API routes + shell).
+// startServer(port): resolve the default (SQLite, entry-point) repository,
+// then create + listen, with a readiness log line and graceful shutdown on
+// SIGINT/SIGTERM (Ctrl-C in dev, stop signals in hosting). Async because the
+// sqlite module loads lazily here; returns a promise for the listening
+// server (the entry-point guard below awaits it the same way). Tests/scripts
+// that import this module never call this — they build servers directly.
+export async function startServer(port = PORT) {
+  const repository = await defaultRepository(); // The persistent store (entry-point branch; loads sqlite on demand).
+  const server = createVibeGateServer({ repository }); // The full VibeGate stack over the resolved store.
   server.maintenanceJob.start(); // Expiry sweeps every minute (offers lapse + stale pendings release); stopped again on server close (see factory hook).
   server.listen(port, () => { // Begin accepting connections; callback fires once bound...
     console.log(`🎟️  VibeGate listening on http://localhost:${port}`); // ...tell the developer exactly where to point the browser...

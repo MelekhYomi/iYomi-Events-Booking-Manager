@@ -29,9 +29,11 @@ import { pathToFileURL } from 'node:url';
 // DATABASE_PATH + AUTH_SECRET + TICKET_SECRET — validated environment config.
 import { AUTH_SECRET, DATABASE_PATH, TICKET_SECRET } from '../src/config.js';
 
-// createSqliteRepository — the file-backed store the CLI seed writes to
-// (on Fly.io this file lives on the persistent volume via DATABASE_PATH).
-import { createSqliteRepository } from '../src/repositories/sqlite.js';
+// NOTE: the SQLite repository is deliberately NOT statically imported here.
+// This module is also imported by the Vercel serverless entry
+// (api/[...path].js), whose bundle must never evaluate node:sqlite or read
+// schema.sql. The CLI path in main() below dynamically imports it instead
+// (only when run directly as `npm run seed:judges`).
 
 // createAuthService — real signup rules (validation + scrypt hashing) for the
 // judge accounts; seeded this way, judge logins exercise the same code path
@@ -172,7 +174,11 @@ export async function seedJudges({
 
 // main(): the CLI path — seed the configured SQLite file and print the judge
 // login card (emails only here; the passwords live in the published docs).
+// The SQLite repository is dynamically imported HERE (not at module top) so
+// importing this file — as the Vercel serverless entry does — never pulls
+// node:sqlite or schema.sql into the function bundle.
 async function main() {
+  const { createSqliteRepository } = await import('../src/repositories/sqlite.js'); // Lazy: sqlite only when actually seeding a file.
   const repository = createSqliteRepository({ path: DATABASE_PATH }); // The persistent store (created + schema-applied on open).
   try { // Guarantee close() below, whatever happens while seeding.
     const { users, events, bookings } = await seedJudges({ repository }); // Env secrets apply when set; fallbacks inside otherwise.
