@@ -97,6 +97,14 @@
     <!-- Footer: honest build context (mock now, real API in Build 7) + money note. -->
     <footer class="site-footer">
       <p>VibeGate — live data from the real API (Build 7). Prices in whole naira/kobo, never decimals.</p>
+      <!-- Policy links: the three user-facing policies (full text lives in docs/ in the repo). -->
+      <nav class="footer-links" aria-label="Policies">
+        <a href="/privacy.html">Privacy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/refunds.html">Refunds</a>
+        <span aria-hidden="true">·</span>
+        <a href="/terms.html">Terms</a>
+      </nav>
     </footer>
     <!-- Home page behaviour (module: deferred until the DOM above exists). -->
     <script type="module" src="/js/pages/home.js"></script>

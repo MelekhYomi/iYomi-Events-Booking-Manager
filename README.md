@@ -311,7 +311,7 @@ test/                   Node test suites
 - [Architecture](docs/architecture.md)
 - [API examples](docs/api-examples.md)
 - [Security checklist](docs/security-checklist.md)
-- Policies: [Privacy policy](docs/privacy-policy.md) · [Refund policy](docs/refund-policy.md) · [Data protection](docs/data-protection.md) · [Terms and conditions](docs/terms-and-conditions.md)
+- Policies: [Privacy policy](docs/privacy-policy.md) · [Refund policy](docs/refund-policy.md) · [Data protection](docs/data-protection.md) · [Terms and conditions](docs/terms-and-conditions.md) — also linked in every app page footer (`/privacy.html`, `/refunds.html`, `/terms.html`)
 - [Debugging exercise](docs/debugging-exercise.md)
 - [AI log](docs/ai-log.md)
 

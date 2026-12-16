@@ -33,6 +33,14 @@
     <!-- Footer: build context (same honesty note as home). -->
     <footer class="site-footer">
       <p>VibeGate — checkout runs on the real API with mock payment tokens (Build 7). No real payment is taken.</p>
+      <!-- Policy links: the three user-facing policies (full text lives in docs/ in the repo). -->
+      <nav class="footer-links" aria-label="Policies">
+        <a href="/privacy.html">Privacy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/refunds.html">Refunds</a>
+        <span aria-hidden="true">·</span>
+        <a href="/terms.html">Terms</a>
+      </nav>
     </footer>
     <!-- Event page behaviour (module: reads ?id= from the URL, renders tiers + checkout). -->
     <script type="module" src="/js/pages/event.js"></script>
