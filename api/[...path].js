@@ -17,65 +17,43 @@
 // and the local Node+SQLite server remains the persistent way to run it.
 // =============================================================================
 
-// TEMPORARY DIAGNOSTIC (remove after the Vercel cold-start cause is known):
-// only node:crypto is imported eagerly. Everything else loads inside
-// ensureReady()'s try/catch, so ANY import-time or construction-time failure
-// on Vercel is caught and echoed in the response body (see die()) instead of
-// surfacing as an opaque FUNCTION_INVOCATION_FAILED. History: two structural
-// fixes (lazy-sqlite, awaited listener) shipped and the deployed function
-// still failed with no local reproduction — this deploy names the real cause.
-
 // randomBytes — per-instance fallback signing secrets when the Vercel env
 // vars are unset (consistent WITHIN the instance, which is all tokens need).
 import { randomBytes } from 'node:crypto';
 
-// DIAGNOSTIC STATE: the lazily-built stack + the first failure seen (if any).
-let requestListener; // The app's async (req, res) listener once built (undefined until ensureReady resolves it).
-let bootError; // Sticky first-boot failure (error object from dynamic import / construction / seed).
-let bootPromise; // The single in-flight boot (shared by concurrent first requests).
+// AUTH_SECRET + TICKET_SECRET — validated config (env on Vercel, else undefined).
+import { AUTH_SECRET, TICKET_SECRET } from '../src/config.js';
 
-// describeError(error): one-line "Name: message" for the diagnostic echo
-// (message only — no stack — so the probe response stays small).
-function describeError(error) {
-  return `${error?.name ?? 'Error'}: ${error?.message ?? String(error)}`; // Name + message (the actionable part).
-} // End of describeError().
+// createMemoryRepository — the ephemeral store (a Function has no persistent disk).
+import { createMemoryRepository } from '../src/repositories/memory.js';
 
-// ensureReady(): build the whole stack on first use — dynamically importing
-// config/memory/server/seed (in that order, so the echo can name WHICH step
-// failed), then seeding the judges. Caches success; caches the first error
-// in bootError so every later request reports the same cause instantly.
-async function ensureReady() {
-  if (requestListener) return; // Already booted: fast path.
-  if (bootError) throw bootError; // Already failed: rethrow the remembered cause.
-  bootPromise ??= (async () => { // Build once (concurrent first requests share this promise).
-    try { // Every step guarded: any throw becomes bootError (diagnostic echo).
-      const { AUTH_SECRET, TICKET_SECRET } = await import('../src/config.js'); // Step 1: validated env config.
-      const authSecret = AUTH_SECRET ?? randomBytes(32).toString('hex'); // Login-token key: env in real use, per-instance random otherwise.
-      const ticketSecret = TICKET_SECRET ?? randomBytes(32).toString('hex'); // QR-token key: SEPARATE from authSecret (Build 9 rule), same fallback logic.
-      const { createMemoryRepository } = await import('../src/repositories/memory.js'); // Step 2: the ephemeral store.
-      const repository = createMemoryRepository(); // One store per function instance (the stated limitation above).
-      const { createVibeGateServer } = await import('../src/server.js'); // Step 3: the composition root.
-      const server = createVibeGateServer({ repository, authSecret, ticketSecret }); // Not listening — Vercel drives it per request.
-      requestListener = server.listeners('request')[0]; // Capture the app's async listener (awaited per request below).
-      const { seedJudges } = await import('../scripts/seed-judges.js'); // Step 4: the judge seed.
-      await seedJudges({ repository, authSecret, ticketSecret }); // Seed accounts + catalogue + samples once per instance.
-    } catch (error) { // Any step failed...
-      bootError = error; // ...remember the FIRST cause...
-      throw error; // ...and surface it to the waiting handler (die() echoes it).
-    } // End of boot guard.
-  })(); // End of boot IIFE.
-  await bootPromise; // Wait for the shared boot to settle (success leaves requestListener set).
-} // End of ensureReady().
+// createVibeGateServer — the identical composition root `npm start` uses.
+import { createVibeGateServer } from '../src/server.js';
 
-// die(res, stage, error): TEMPORARY DIAGNOSTIC response — echoes the real
-// failure (stage + message + node version) so one probe names the Vercel
-// cause. Removed (with this whole restructure) once the fix lands.
-function die(res, stage, error) {
-  console.error(`[DIAG] boot failed at ${stage}:`, error); // Full error (incl. stack) in Vercel's runtime log.
-  if (res.headersSent) { res.destroy(error); return; } // Too late for headers: drop the connection honestly.
-  res.writeHead(500, { 'content-type': 'application/json' }); // Diagnostic status...
-  res.end(JSON.stringify({ diag: true, stage, error: describeError(error), node: process.version })); // ...with the actionable echo.
-} // End of die().
+// seedJudges — judge accounts + catalogue + sample bookings on cold start.
+import { seedJudges } from '../scripts/seed-judges.js';
+
+const authSecret = AUTH_SECRET ?? randomBytes(32).toString('hex'); // Login-token key: env in real use, per-instance random otherwise.
+const ticketSecret = TICKET_SECRET ?? randomBytes(32).toString('hex'); // QR-token key: SEPARATE from authSecret (Build 9 rule), same fallback logic.
+
+const repository = createMemoryRepository(); // One ephemeral store per function instance (the stated limitation above).
+const server = createVibeGateServer({ repository, authSecret, ticketSecret }); // The full stack (services + routes + shell), not listening — Vercel drives it per request.
+// requestListener: the app server's own async (req, res) handler, captured once.
+// Calling (and AWAITING) it directly — instead of server.emit('request', ...) —
+// is load-bearing on Vercel: the platform awaits OUR exported promise and may
+// freeze the sandbox as soon as it resolves, so a fire-and-forget emit can be
+// frozen mid-response (FUNCTION_INVOCATION_FAILED / hangs that never reproduce
+// on a local loopback server, which never freezes anything). Awaiting the
+// listener keeps the invocation alive until the response is fully written.
+const requestListener = server.listeners('request')[0]; // The single listener createAppServer registered (its async handler).
+// NOTE: the maintenance job is deliberately NOT started here — a
+// free-running interval would outlive requests in a serverless sandbox;
+// expiry still happens lazily on pay/waitlist paths, and state resets on
+// cold start anyway. (The local server.js entry point DOES start it.)
+
+let seedError; // Sticky seed failure (surfaced as a clean 500, never a half-seeded app silently serving).
+const ready = seedJudges({ repository, authSecret, ticketSecret }) // Seed once per instance...
+  .catch((error) => { seedError = error; }); // ...remembering failure instead of rejecting every request with a stack.
 
 // ALIASES: internal paths vercel.json rewrites the two public root routes
 // onto, so this catch-all Function serves them: GET /health and
@@ -96,17 +74,16 @@ function normalizeUrl(rawUrl) {
   } // End of try/catch.
 } // End of normalizeUrl().
 
-// handler(req, res): the Vercel Function entry — boot (once), normalise the
-// two aliased root routes, then dispatch into the app's listener and AWAIT it
-// (the platform may freeze the sandbox when our promise resolves, so the
-// invocation must stay open until the response completes). Every failure
-// routes to die() — TEMPORARY DIAGNOSTIC, removed with the restructure.
+// handler(req, res): the Vercel Function entry — wait for the seed, normalise
+// the two aliased root routes, then hand req/res to the app's listener.
 export default async function handler(req, res) {
-  try { // Guard the whole dispatch: anything escaping becomes the diagnostic echo.
-    await ensureReady(); // Never serve before (or instead of failing) the boot completes.
-    req.url = normalizeUrl(req.url); // /api/health -> /health, /api/openapi.json -> /openapi.json (all else untouched).
-    await requestListener(req, res); // Awaited: response fully written before our promise resolves.
-  } catch (error) { // Boot or dispatch failure...
-    die(res, bootError ? 'boot' : 'dispatch', error); // ...echoed (temporary diagnostic) instead of an opaque invocation failure.
-  } // End of handler guard.
+  await ready; // Never serve before (or instead of failing) the seed completes.
+  if (seedError) { // Seeding failed at cold start...
+    console.error('Judge seed failed:', seedError); // ...log the real cause server-side...
+    res.writeHead(500, { 'content-type': 'application/json' }); // ...answer the standard shape...
+    res.end(JSON.stringify({ error: { code: 'INTERNAL', message: 'Server failed to initialise' } })); // ...with no internals leaked.
+    return; // Nothing else to do for this request.
+  } // End of seed-failure branch.
+  req.url = normalizeUrl(req.url); // /api/health -> /health, /api/openapi.json -> /openapi.json (all else untouched).
+  await requestListener(req, res); // Dispatch into the app AND await completion (see requestListener note above: never fire-and-forget on Vercel).
 } // End of handler().
