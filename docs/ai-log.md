@@ -899,3 +899,27 @@ what you found. Your instructor will read this.
   load-bearing defect. If the redeploy STILL fails, the next step is a
   temporary diagnostic (echo the caught error in the response body for one
   deploy, read Vercel's runtime log line, remove it).
+
+### Prompt (follow-up): diagnostic proves project-config root cause; restore clean entry
+- **What I asked:** continue until the Vercel deployment actually works.
+- **What I found:** the diagnostic deploy (PR #19, error-echo entry) still
+  returned bare `FUNCTION_INVOCATION_FAILED` — handler code never executed.
+  Isolation test (PR #20): a zero-import `api/ping.js` also failed identically.
+  Conclusion: project-level Vercel configuration (dashboard framework preset /
+  output mismatch), not app code. Fix (PR #21): pin `framework:null`,
+  `buildCommand/installCommand:null`, `outputDirectory:"public"` in
+  `vercel.json`. Result: ping 200 `{"ok":true,"node":"v26.15.0"}`, catalogue
+  serves the seeded 5 events, static home 200. But segment probing then showed
+  one-segment API paths worked while two-segment paths (`/api/auth/login`,
+  `/api/events/:id`) returned Vercel 404s — the catch-all was matching a single
+  segment with the diagnostic `api/ping.js` present as a sibling file.
+- **What came back:** this branch removes the diagnostic entry + ping,
+  restores the clean awaited-listener entry byte-for-byte from the PR #18
+  commit, keeps the vercel.json pins. Local verification: syntax OK, full
+  suite green on this tree. Production verification (all path shapes, full
+  judge journey) runs immediately after merge.
+- **What was wrong (or "nothing"):** restoring the entry by piping
+  `git show` through PowerShell corrupted UTF-8 (mojibake) — caught on read,
+  redone with `git checkout <commit> -- <path>`. Also learned the hard way
+  that `Get-Content`/shell wildcards treat `[...path]` as a bracket pattern;
+  literal-path handling (or git checkout) is required for this filename.
