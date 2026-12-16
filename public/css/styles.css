@@ -105,6 +105,68 @@ body {
   text-align: center; /* Centred sign-off. */
 } /* End of footer. */
 
+/* Footer policy links: quiet inline row under the context note (Privacy · Refunds · Terms). */
+.footer-links {
+  display: flex; /* One inline row. */
+  justify-content: center; /* Centred with the note. */
+  align-items: center; /* Vertically aligned with the separators. */
+  gap: 10px; /* Even breathing room. */
+  flex-wrap: wrap; /* Wraps on very narrow phones. */
+  margin: 8px 0 0; /* Sits just under the context line. */
+} /* End of footer links row. */
+
+/* Policy links: secondary weight until hovered. */
+.footer-links a {
+  color: var(--muted); /* Quiet by default. */
+  font-weight: 600; /* Readable small text. */
+  text-decoration: none; /* No underline at rest. */
+} /* End of policy link. */
+
+/* Hover/focus: darken and underline for an obvious target. */
+.footer-links a:hover,
+.footer-links a:focus-visible {
+  color: var(--ink); /* Primary ink on interaction. */
+  text-decoration: underline; /* Clear affordance. */
+} /* End of policy link interaction. */
+
+/* Separator dot between links (decorative). */
+.footer-links span {
+  color: var(--line); /* Hairline colour: barely there. */
+  user-select: none; /* Never part of a copied link row. */
+} /* End of separator. */
+
+/* Legal/policy column: readable prose measure for privacy, refunds and terms pages. */
+.legal-main {
+  max-width: 760px; /* Comfortable reading width. */
+  margin: 0 auto; /* Centre. */
+  padding: 36px 20px 64px; /* Breathing room above/below. */
+} /* End of legal column. */
+
+/* Legal card: same warm card shell as the auth panel. */
+.legal-card {
+  background: var(--card); /* Card surface. */
+  border: 1px solid var(--line); /* Hairline. */
+  border-radius: 20px; /* Friendly editorial radius. */
+  box-shadow: var(--shadow-lg); /* Lifts off the paper. */
+  padding: 30px 28px; /* Generous inset. */
+} /* End of legal card. */
+
+/* Legal headings: serif display, tight to their section. */
+.legal-card h1 { margin-top: 0; } /* Card owns its top inset. */
+.legal-card h2 { font-size: 1.15rem; margin: 24px 0 8px; } /* Section rhythm. */
+
+/* Legal prose: readable body text (items and paragraphs share the rhythm). */
+.legal-card p,
+.legal-card li { line-height: 1.55; } /* Comfortable leading. */
+
+/* "Last updated" stamp: quiet metadata line. */
+.legal-card .updated { color: var(--muted); font-size: 0.88rem; } /* Secondary voice. */
+
+/* Legal table (refund tiers): full width with hairline cells. */
+.legal-card table { width: 100%; border-collapse: collapse; margin: 10px 0; } /* Compact data table. */
+.legal-card th,
+.legal-card td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; font-size: 0.95rem; } /* Hairline cells. */
+
 /* --- Home: hero + filters -------------------------------------------------------- */
 /* Hero panel: plum-to-coral dusk gradient statement block. */
 .hero {

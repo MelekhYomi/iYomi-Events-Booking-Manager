@@ -1,0 +1,70 @@
+<!doctype html>
+<!-- VibeGate · public/refunds.html · Policies — refund summary (full text: docs/refund-policy.md). -->
+<!-- COMMENTING STANDARD: every meaningful line/section is commented (see src/domain/errors.js). -->
+<html lang="en">
+  <!-- Head: charset/viewport/title + the shared stylesheet (no inline style/script). -->
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Refund policy | VibeGate</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <!-- Body: app header, readable policy card, footer with the policy links. -->
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">VibeGate</a>
+      <div class="header-right">
+        <span class="header-tag">Policies</span>
+      </div>
+    </header>
+    <!-- Policy column: comfortable prose measure. -->
+    <main class="legal-main">
+      <section class="legal-card">
+        <h1>Refund policy</h1>
+        <p class="updated">Last updated: 16 December 2026 · Implemented in code and shown as a live quote in My Tickets.</p>
+
+        <h2>Refund amounts (paid bookings)</h2>
+        <p>Refunds depend only on how long is left before the event starts:</p>
+        <table>
+          <thead><tr><th>Time until event start</th><th>Refund</th></tr></thead>
+          <tbody>
+            <tr><td>7 days or more</td><td>100%</td></tr>
+            <tr><td>2 days or more</td><td>50%</td></tr>
+            <tr><td>Under 2 days</td><td>0% (cancellation accepted)</td></tr>
+            <tr><td>Event already started</td><td>Refused (<code>EVENT_STARTED</code>)</td></tr>
+          </tbody>
+        </table>
+        <p>Exact boundaries belong to the better tier, and money is handled in whole cents. A compare-and-set
+           transition guarantees a booking can be refunded exactly once.</p>
+
+        <h2>How it works</h2>
+        <ol>
+          <li>Cancel from <strong>My Tickets</strong> and review the live refund quote first.</li>
+          <li>Confirming refunds by policy and releases the seat exactly once; a waitlisted attendee at the
+              front of the queue may then be offered the seat for 15 minutes.</li>
+          <li>Unpaid holds expire on their own after 15 minutes and are free to cancel.</li>
+        </ol>
+
+        <h2>Non-refundable situations</h2>
+        <ul>
+          <li>Tickets already checked in at the door (final state).</li>
+          <li>Bookings already cancelled or refunded.</li>
+          <li>Events that have already started.</li>
+        </ul>
+        <p>Payments and refunds are <strong>simulated</strong>: no card is charged and no real money moves.
+           Full rules: <a href="https://github.com/MelekhYomi/iYomi-Events-Booking-Manager/blob/main/docs/refund-policy.md">docs/refund-policy.md</a>.</p>
+      </section>
+    </main>
+    <!-- Footer: policy links (this page marked current). -->
+    <footer class="site-footer">
+      <p>VibeGate — this is an educational demo; see the README for the full picture.</p>
+      <nav class="footer-links" aria-label="Policies">
+        <a href="/privacy.html">Privacy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/refunds.html" aria-current="page">Refunds</a>
+        <span aria-hidden="true">·</span>
+        <a href="/terms.html">Terms</a>
+      </nav>
+    </footer>
+  </body>
+</html>
