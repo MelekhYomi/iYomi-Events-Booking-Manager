@@ -6,8 +6,8 @@ repository — no database server, no payment method, no extra accounts:
 | Piece | What it is |
 |---|---|
 | `public/` | The browser UI, served by Vercel as static files (all page links use explicit `.html` URLs). |
-| `api/[...path].js` | One catch-all Vercel Function running the **identical** composition root as local development (`createVibeGateServer`), over the in-memory repository. It seeds the judge accounts + catalogue on cold start (`scripts/seed-judges.js`). |
-| `vercel.json` | Two rewrites only: public `/health` and `/openapi.json` are mapped onto `/api/health` / `/api/openapi.json` so the Function (which Vercel only routes `/api/*` to) can serve the app-root routes the docs page and health checks expect. The handler normalises those two aliases back. |
+| `api/index.js` | One Vercel Function running the **identical** composition root as local development (`createVibeGateServer`), over the in-memory repository. It seeds the judge accounts + catalogue on cold start (`scripts/seed-judges.js`). |
+| `vercel.json` | Project pins (`framework: null`, no build/install, `outputDirectory: "public"`) plus rewrites: every `/api/*` request is splat-rewritten to `/api/index` (a filesystem catch-all matched only one segment live — see the AI log), and `/health` + `/openapi.json` map onto the same function. The handler normalises the two root aliases back. |
 
 > **Decision note (15 Dec 2026):** the earlier Fly.io + Vercel-proxy topology
 > (PR #12) was retired by choice in favour of this simpler Plan B — it needs
@@ -19,7 +19,7 @@ repository — no database server, no payment method, no extra accounts:
 
 ## Judge accounts (no signup needed)
 
-Seeded automatically on every cold start by `api/[...path].js` via
+Seeded automatically on every cold start by `api/index.js` via
 `npm run seed:judges` logic (`scripts/seed-judges.js`). These are **public
 demo credentials for assessment only**; do not reuse elsewhere.
 
@@ -68,9 +68,12 @@ instance's memory. Consequences, honestly:
 1. Vercel dashboard → **Add New → Project → import this repository**
    (`MelekhYomi/iYomi-Events-Booking-Manager`, branch `main`).
 2. Framework preset: **Other**. Root directory: `./`. **No build command**
-   and no output-directory override (Vercel serves `public/` at the root
-   and routes `/api/*` to `api/[...path].js` automatically; the two
-   `vercel.json` rewrites cover `/health` and `/openapi.json`).
+   and no output-directory override needed — `vercel.json` pins all of this
+   (`framework: null`, no build/install, `outputDirectory: "public"`) plus
+   the `/api/(.*) → /api/index` splat rewrite and the `/health` +
+   `/openapi.json` rewrites, so the deployment is correct regardless of
+   dashboard preset drift (the original FUNCTION_INVOCATION_FAILED outage
+   was exactly such a mismatch — see the AI log).
 3. Optional but recommended — Environment Variables (Project → Settings):
    - `AUTH_SECRET` — long random string (≥16 chars). Without it, a random
      per-instance secret is used (fine for a demo sitting; sessions reset
@@ -104,7 +107,7 @@ wrapped in a loopback server = Vercel's invocation model) and
 - **Reset to a clean demo:** nothing to reset — a cold start (new
   deployment, or enough idle time) reseeds everything. Redeploying also
   gives a pristine instance.
-- **Logs:** Vercel → Project → Logs (Function `api/[...path].js`).
+- **Logs:** Vercel → Project → Logs (Function `api/index.js`).
 - **Costs:** free-tier friendly at assessment scale; monitor usage in the
   Vercel dashboard.
 - **Local persistent run:** `npm run seed:judges && npm start` →

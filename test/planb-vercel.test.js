@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------
 // COMMENTING STANDARD: every meaningful line says what it does, what it
 // represents, and WHY it is written that way (see src/domain/errors.js).
-// This file's job: prove the serverless entry (api/[...path].js) works as a
+// This file's job: prove the serverless entry (api/index.js) works as a
 // judge deployment with NO infrastructure — wrapping its (req, res) handler
 // in a loopback http.Server simulates Vercel's invocation model, then we
 // walk the core judge journey: seeded catalogue, all-role logins, attendee
@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict'; // Strict assertions (failures carry exact diffs).
 import { createServer } from 'node:http'; // Loopback server simulating Vercel's function invocation.
 import { after, before, describe, it } from 'node:test'; // Server lifecycle + suite structure.
-import handler from '../api/[...path].js'; // The catch-all function under test (seeds itself on import).
+import handler from '../api/index.js'; // The serverless entry under test (seeds itself on import; vercel.json's splat rewrite delivers every /api/* path to it).
 
 let server; // Loopback wrapper server (assigned in before).
 let base; // Ephemeral loopback base URL.
@@ -34,7 +34,7 @@ async function call(method, path, { token, body } = {}) { // Tiny fetch wrapper 
   return { status: res.status, json: await res.json().catch(() => null) }; // Parsed result.
 } // End of call().
 
-describe('Plan B serverless entry (api/[...path].js)', () => {
+describe('Plan B serverless entry (api/index.js)', () => {
   it('serves the seeded catalogue with no signup or infrastructure', async () => {
     const res = await call('GET', '/api/events'); // Anonymous catalogue (judge landing view).
     assert.equal(res.status, 200); // The function answered...
