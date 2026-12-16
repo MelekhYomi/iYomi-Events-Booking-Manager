@@ -6,7 +6,7 @@ VibeGate is a complete nine-build capstone implementation of the Event Ticketing
 
 ## Live deployment
 
-**<https://vgevents.vercel.app/>** — the submission running on Vercel (serverless Plan B: static UI + one function, judge accounts and a five-event catalogue seeded on every cold start). **No signup needed** — log in with the role credentials in [Judge accounts](#judge-accounts-no-signup-needed) below (also in `docs/deployment.md`, including the known ephemeral-state limit and the full judge walkthrough).
+**<https://vgevents.vercel.app/>** — the submission running on Vercel (serverless Plan B: static UI + one function, judge accounts and a five-event catalogue seeded on every cold start). **No signup needed** — log in with the role credentials in [Judge accounts](#judge-accounts-no-signup-needed) below (also in `docs/deployment.md`, including the known ephemeral-state limit and the full judge walkthrough). The complete submission index — login details, instructor run guidelines, what works/limits, tests, and links to every policy — lives in **[SUBMISSION.md](SUBMISSION.md)** (attach that file to the LMS).
 
 The repository is organized around the course workflow: each build was developed on a `build-N` branch, merged into `main` through a pull request, and tagged (`build-1` … `build-10`). Later builds deliberately supersede earlier mechanisms where the brief requires it—for example, Build 5 replaced Build 4's in-memory storage with SQLite, and Build 7 replaced Build 6's mock browser API with the real API. Build 10 deliberately does **not** adopt the instructor example's later renumbering or its React frontend: refunds/waitlists already shipped here as Build 8 and QR/CI as Build 9, and the brief's frontend is plain HTML/CSS/JavaScript.
 
@@ -305,11 +305,13 @@ test/                   Node test suites
 ## Documentation
 
 - [Milestones](docs/milestones.md)
+- **[Submission package](SUBMISSION.md)** — deploy links, judge logins, instructor run guidelines, what works / what doesn't, verification evidence, policies
 - [Build 1](docs/build-1.md) · [Build 2](docs/build-2.md) · [Build 3](docs/build-3.md) · [Build 4](docs/build-4.md) · [Build 5](docs/build-5.md) · [Build 6](docs/build-6.md) · [Build 7](docs/build-7.md) · [Build 8](docs/build-8.md) · [Build 9](docs/build-9.md) · [Build 10](docs/build-10.md)
 - [User stories and acceptance criteria](docs/user-stories.md)
 - [Architecture](docs/architecture.md)
 - [API examples](docs/api-examples.md)
 - [Security checklist](docs/security-checklist.md)
+- Policies: [Privacy policy](docs/privacy-policy.md) · [Refund policy](docs/refund-policy.md) · [Data protection](docs/data-protection.md) · [Terms and conditions](docs/terms-and-conditions.md)
 - [Debugging exercise](docs/debugging-exercise.md)
 - [AI log](docs/ai-log.md)
 
