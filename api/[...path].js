@@ -38,6 +38,14 @@ const ticketSecret = TICKET_SECRET ?? randomBytes(32).toString('hex'); // QR-tok
 
 const repository = createMemoryRepository(); // One ephemeral store per function instance (the stated limitation above).
 const server = createVibeGateServer({ repository, authSecret, ticketSecret }); // The full stack (services + routes + shell), not listening — Vercel drives it per request.
+// requestListener: the app server's own async (req, res) handler, captured once.
+// Calling (and AWAITING) it directly — instead of server.emit('request', ...) —
+// is load-bearing on Vercel: the platform awaits OUR exported promise and may
+// freeze the sandbox as soon as it resolves, so a fire-and-forget emit can be
+// frozen mid-response (FUNCTION_INVOCATION_FAILED / hangs that never reproduce
+// on a local loopback server, which never freezes anything). Awaiting the
+// listener keeps the invocation alive until the response is fully written.
+const requestListener = server.listeners('request')[0]; // The single listener createAppServer registered (its async handler).
 // NOTE: the maintenance job is deliberately NOT started here — a
 // free-running interval would outlive requests in a serverless sandbox;
 // expiry still happens lazily on pay/waitlist paths, and state resets on
@@ -77,5 +85,5 @@ export default async function handler(req, res) {
     return; // Nothing else to do for this request.
   } // End of seed-failure branch.
   req.url = normalizeUrl(req.url); // /api/health -> /health, /api/openapi.json -> /openapi.json (all else untouched).
-  server.emit('request', req, res); // Dispatch into the app (the http.Server is used as a pure request listener here).
+  await requestListener(req, res); // Dispatch into the app AND await completion (see requestListener note above: never fire-and-forget on Vercel).
 } // End of handler().
