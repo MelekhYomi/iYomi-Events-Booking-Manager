@@ -967,3 +967,22 @@ what you found. Your instructor will read this.
   when the deployed artifact disagrees with every local reproduction,
   bisect with isolation deploys (ping → segment probes) instead of
   reasoning harder about the code.
+
+### Follow-up: production domain renamed to vgevents.vercel.app (16 Dec 2026)
+- **What I asked:** continue after the user reported the old domain 404ing
+  (`DEPLOYMENT_NOT_FOUND`) with screenshots of the Vercel dashboard.
+- **What I found:** the user had replaced the production domain in the
+  dashboard — `i-yomi-events-booking-manager.vercel.app` no longer had a
+  deployment assigned (hence the 404), while the project itself was healthy:
+  both merge deployments reported "Deployment has completed".
+- **What came back:** the canonical URL is now
+  **<https://vgevents.vercel.app/>**. The full acceptance probe was re-run
+  against the new domain — **14/14 PASS** (health, catalogue total=5,
+  two-segment detail, all four judge logins, seeded paid ticket, QR mint,
+  staff check-in + duplicate 409, organizer create 201, static home,
+  OpenAPI 22 paths). README and `docs/deployment.md` now cite the live URL
+  so judges cannot land on the dead alias; this entry records the rename
+  so the old URL in the outcome entry above reads as history, not a typo.
+- **What was wrong (or "nothing"):** nothing in the app — a dashboard
+  domain swap. Verification always has to be re-run against the URL that
+  is actually published, not the one recorded in earlier docs.
