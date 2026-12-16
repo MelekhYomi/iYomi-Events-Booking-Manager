@@ -1,5 +1,9 @@
 # VibeGate deployment — Vercel serverless (primary)
 
+**Live URL: <https://vgevents.vercel.app/>** (production domain set 16 Dec 2026;
+the earlier `i-yomi-events-booking-manager.vercel.app` alias was replaced in the
+Vercel dashboard — the old address now 404s by design).
+
 The submission runs on **Vercel** as a single serverless deployment of this
 repository — no database server, no payment method, no extra accounts:
 

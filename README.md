@@ -4,6 +4,10 @@
 
 VibeGate is a complete nine-build capstone implementation of the Event Ticketing and Booking system — plus a post-Build-9 **Build 10 alignment/scale build** (bulk seeding, paginated search, refund/waitlist hardening). It includes a terminal domain core, search and sorting, a REST API, SQLite persistence, a browser frontend, authentication and roles, refunds, waitlists, expiry handling, signed QR check-in, security hardening, automated tests, and GitHub Actions CI.
 
+## Live deployment
+
+**<https://vgevents.vercel.app/>** — the submission running on Vercel (serverless Plan B: static UI + one function, judge accounts and a five-event catalogue seeded on every cold start). **No signup needed** — log in with the role credentials in [Judge accounts](#judge-accounts-no-signup-needed) below (also in `docs/deployment.md`, including the known ephemeral-state limit and the full judge walkthrough).
+
 The repository is organized around the course workflow: each build was developed on a `build-N` branch, merged into `main` through a pull request, and tagged (`build-1` … `build-10`). Later builds deliberately supersede earlier mechanisms where the brief requires it—for example, Build 5 replaced Build 4's in-memory storage with SQLite, and Build 7 replaced Build 6's mock browser API with the real API. Build 10 deliberately does **not** adopt the instructor example's later renumbering or its React frontend: refunds/waitlists already shipped here as Build 8 and QR/CI as Build 9, and the brief's frontend is plain HTML/CSS/JavaScript.
 
 ## Quick start
