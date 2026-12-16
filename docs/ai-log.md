@@ -870,3 +870,32 @@ what you found. Your instructor will read this.
   above. An earlier hypothesis (Node version/`node:sqlite` import alone)
   was tested and disproven (import works fine locally on Node 26) — the
   schema.sql trace gap is the load-bearing difference.
+
+### Prompt: still FUNCTION_INVOCATION_FAILED after the lazy-sqlite fix
+- **What I asked:** user screenshot showed the Vercel dashboard itself
+  skeleton-loading ("taking forever to open page since after the deploy").
+  Live probes then showed the truth: static assets 200, but `/`, `/health`
+  and `/api/*` all return `X-Vercel-Error: FUNCTION_INVOCATION_FAILED` —
+  even though GitHub reported the lazy-sqlite merge's deployment
+  "completed" successfully.
+- **What I found:** exhaustive local reproduction attempts ALL pass: the
+  handler imported from a tree with `src/db/` and `sqlite.js` deleted; the
+  full pristine repo archive (exactly what Vercel clones) imported and run
+  from a foreign cwd; no other `readFileSync` hazards exist in the chain;
+  `config.js` throws only on a garbage `PORT` (Vercel doesn't set one).
+  The one structural difference left between local and Vercel execution:
+  the old entry dispatched via `server.emit('request', req, res)` —
+  fire-and-forget. Our exported handler then resolved immediately, and
+  Vercel may freeze the sandbox the moment that promise resolves, killing
+  the still-running async response handler mid-flight. A local loopback
+  server never freezes anything, which is why every local probe passed.
+- **What came back:** `api/[...path].js` now captures the app listener
+  (`server.listeners('request')[0]`) and AWAITS it, keeping the invocation
+  alive until the response completes. Verified locally: full journey
+  (health 200, catalogue total=5, attendee login 200, wrong-password 401
+  INVALID_CREDENTIALS, static `/` 200 text/html) + 162/162 tests.
+- **What was wrong (or "nothing"):** the lazy-sqlite fix was necessary
+  hygiene but evidently not sufficient — the emit/freeze pattern was the
+  load-bearing defect. If the redeploy STILL fails, the next step is a
+  temporary diagnostic (echo the caught error in the response body for one
+  deploy, read Vercel's runtime log line, remove it).
