@@ -31,7 +31,7 @@ import { AUTH_SECRET, DATABASE_PATH, TICKET_SECRET } from '../src/config.js';
 
 // NOTE: the SQLite repository is deliberately NOT statically imported here.
 // This module is also imported by the Vercel serverless entry
-// (api/[...path].js), whose bundle must never evaluate node:sqlite or read
+// (api/index.js), whose bundle must never evaluate node:sqlite or read
 // schema.sql. The CLI path in main() below dynamically imports it instead
 // (only when run directly as `npm run seed:judges`).
 

@@ -5,7 +5,8 @@
   "installCommand": null,
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/health", "destination": "/api/health" },
-    { "source": "/openapi.json", "destination": "/api/openapi.json" }
+    { "source": "/health", "destination": "/api/index" },
+    { "source": "/openapi.json", "destination": "/api/index" },
+    { "source": "/api/(.*)", "destination": "/api/index" }
   ]
 }

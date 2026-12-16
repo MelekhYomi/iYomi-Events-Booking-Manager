@@ -1,13 +1,17 @@
 // =============================================================================
-// VibeGate · api/[...path].js · Deployment — the Vercel serverless entry point
+// VibeGate · api/index.js · Deployment — the Vercel serverless entry point
 // -----------------------------------------------------------------------------
 // COMMENTING STANDARD: every meaningful line says what it does, what it
 // represents, and WHY it is written that way (see src/domain/errors.js).
 // This file's job: run the WHOLE API as one Vercel Function (the primary
-// submission deployment — see docs/deployment.md). The catch-all filename
-// [...path] is load-bearing: Vercel routes every /api/* request here with
-// the ORIGINAL path intact in req.url, whereas a plain api/index.js would
-// only match bare /api. It wires the identical composition root
+// submission deployment — see docs/deployment.md). Routing note (hard-won,
+// live-probed 16 Dec 2026): a filesystem catch-all ([...path].js) matched
+// only ONE path segment on this deployment, so nested routes
+// (/api/auth/login, /api/events/:id) 404d at Vercel's edge. The entry is
+// therefore plain api/index.js, and vercel.json carries the splat rewrite
+// {"/api/(.*)" -> "/api/index"} which delivers EVERY /api/* request here
+// with the ORIGINAL path intact in req.url for our own router to dispatch.
+// It wires the identical composition root
 // (createVibeGateServer) over the in-memory repository and seeds the judge
 // accounts + catalogue on cold start, so every judge login works with zero
 // infrastructure and no payment method anywhere.
@@ -55,10 +59,13 @@ let seedError; // Sticky seed failure (surfaced as a clean 500, never a half-see
 const ready = seedJudges({ repository, authSecret, ticketSecret }) // Seed once per instance...
   .catch((error) => { seedError = error; }); // ...remembering failure instead of rejecting every request with a stack.
 
-// ALIASES: internal paths vercel.json rewrites the two public root routes
-// onto, so this catch-all Function serves them: GET /health and
-// GET /openapi.json live at the app root in app.js/routes.js, but Vercel
-// only routes /api/* to Functions — hence the /api-prefixed aliases here.
+// ALIASES: public root routes whose requests arrive here with an /api-
+// prefixed path (vercel.json rewrites /health and /openapi.json onto this
+// function; depending on the edge's rewrite handling the delivered path may
+// be the original root path or the /api-prefixed alias — normalise BOTH ways
+// to the app-root route the shell serves). Every other URL passes through
+// unchanged: the splat rewrite preserves the original /api/* path, which is
+// exactly what our router matches.
 const ALIASES = { '/api/health': '/health', '/api/openapi.json': '/openapi.json' };
 
 // normalizeUrl(rawUrl): map an alias path back to its app-root path (query

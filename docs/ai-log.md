@@ -923,3 +923,26 @@ what you found. Your instructor will read this.
   redone with `git checkout <commit> -- <path>`. Also learned the hard way
   that `Get-Content`/shell wildcards treat `[...path]` as a bracket pattern;
   literal-path handling (or git checkout) is required for this filename.
+
+### Prompt (follow-up 2): two-segment API paths still 404 — splat rewrite fix
+- **What I asked:** continue until production actually works end-to-end.
+- **What I found:** after the clean-entry restore (#22), live probing showed
+  one-segment paths fine but ALL two-segment paths (`/api/auth/login`,
+  `/api/events/:id`) returning Vercel-edge 404s — ping's presence was not
+  the cause. Research confirmed a known platform behaviour: the filesystem
+  catch-all matches only a single segment on this stack (replicated in
+  multiple public reports); the accepted workaround is a plain
+  `api/index.js` plus an explicit splat rewrite.
+- **What came back:** `api/[...path].js` renamed to `api/index.js` (git mv);
+  `vercel.json` rewrites are now `/health → /api/index`,
+  `/openapi.json → /api/index`, and `/api/(.*) → /api/index` (order matters:
+  splat last). Handler alias normalisation comment updated (original path
+  preserved through the rewrite; router matches `/api/*` directly). Test
+  import, README, deployment doc, and seed-judges comment updated to the new
+  filename/mechanism. Local: syntax + vercel.json parse OK, handler journey
+  (health/catalogue/detail/login) green, full suite green before merge.
+  Production segment + judge-journey probe runs immediately after merge —
+  that probe, not local tests, is the acceptance gate for this fix.
+- **What was wrong (or "nothing"):** my earlier claim that the catch-all
+  filename was "load-bearing" was exactly backwards on this platform —
+  documented in the entry header so the next reader doesn't reintroduce it.

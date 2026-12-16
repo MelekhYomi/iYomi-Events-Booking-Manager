@@ -101,7 +101,7 @@ Unpaid bookings also expire after 15 minutes. A periodic maintenance job and laz
 The submission deploys to **Vercel** as one serverless deployment of this repository (full runbook in [`docs/deployment.md`](docs/deployment.md)):
 
 - **Static UI:** Vercel serves `public/` directly (all page links use explicit `.html` URLs).
-- **API:** `api/[...path].js` is a catch-all Vercel Function wiring the identical composition root (`createVibeGateServer`) over the in-memory repository; it seeds the judge accounts and catalogue on cold start, so every judge login above works with zero infrastructure and no payment method. `vercel.json` adds only the `/health` and `/openapi.json` rewrites onto the Function.
+- **API:** `api/index.js` is a catch-all Vercel Function wiring the identical composition root (`createVibeGateServer`) over the in-memory repository; it seeds the judge accounts and catalogue on cold start, so every judge login above works with zero infrastructure and no payment method. `vercel.json` adds only the `/health` and `/openapi.json` rewrites onto the Function.
 - **Honest limit:** Function state is per-instance ephemeral — seeded logins/catalogue always return on a fresh instance, but data created mid-assessment can reset between visits. The persistent equivalent is local: `npm run seed:judges && npm start` runs the same app on SQLite (`data/ticketing.db`).
 
 ## The three hard problems and how VibeGate solves them
