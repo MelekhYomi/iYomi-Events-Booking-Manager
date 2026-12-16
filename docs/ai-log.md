@@ -946,3 +946,24 @@ what you found. Your instructor will read this.
 - **What was wrong (or "nothing"):** my earlier claim that the catch-all
   filename was "load-bearing" was exactly backwards on this platform —
   documented in the entry header so the next reader doesn't reintroduce it.
+
+### Outcome: production verified end-to-end (16 Dec 2026)
+- **What I asked:** confirm the splat-rewrite fix on the live deployment
+  across every path shape and the full judge journey.
+- **What came back:** ALL PASS against
+  `https://i-yomi-events-booking-manager.vercel.app` — `/health` 200,
+  catalogue total=5, two-segment event detail 200, all four judge logins
+  200 with correct roles, seeded paid ticket present, QR mint 200,
+  staff check-in 200 `checked_in` then duplicate 409
+  `ALREADY_CHECKED_IN`, organizer event creation 201, static home 200
+  text/html, `/openapi.json` 200 with 22 paths. The three-layer defect
+  is closed: (1) dashboard project config pinned in `vercel.json`
+  (was breaking function loading entirely), (2) lazy-sqlite + awaited
+  listener hygiene in the entry, (3) splat rewrite routing. Temporary
+  probe scripts were deleted after use; nothing diagnostic remains on
+  `main` (ping + error-echo entry removed in #22).
+- **What was wrong (or "nothing"):** the long detour (two code-side
+  "fixes" that deployed cleanly yet changed nothing live) is the lesson:
+  when the deployed artifact disagrees with every local reproduction,
+  bisect with isolation deploys (ping → segment probes) instead of
+  reasoning harder about the code.
