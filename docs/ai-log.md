@@ -986,3 +986,30 @@ what you found. Your instructor will read this.
 - **What was wrong (or "nothing"):** nothing in the app — a dashboard
   domain swap. Verification always has to be re-run against the URL that
   is actually published, not the one recorded in earlier docs.
+
+### Prompt (follow-up 3): external review findings — pay race + 4 hardening items
+- **What I asked:** work through every finding from an independent review
+  (must-fix: pay() overwrites instead of CAS; worth-fixing: open staff
+  signup, bookings after start, README "edit" claim without an endpoint,
+  unpaged search load, a rambling comment).
+- **What I found:** the pay race was real and reproducible: pay() charged
+  the gateway, then persisted with a plain updateBooking overwrite. If a
+  cancel or the expiry sweep won the CAS meanwhile (releasing the seat),
+  the overwrite resurrected the booking as paid -> two paid bookings for
+  one seat. Every other status change already used transitionBooking.
+- **What came back:** (1) pay() now CASes pending -> paid, and on a lost
+  CAS re-reads: a concurrent pay (same idempotent charge) returns the paid
+  booking; a cancel/expiry reverses the charge (idempotent refund key) and
+  answers BOOKING_EXPIRED/INVALID_TRANSITION (REFUND_FAILED if even the
+  reversal fails). New test/paymentRace.test.js reproduces all of it with a
+  delayed mock gateway: 3 of its 4 cases fail on the pre-fix code, all
+  pass after. (2) staff self-signup documented in the security checklist
+  limitations. (3) book() refuses started events (EVENT_STARTED, matching
+  refunds); stale past-dated test fixtures moved to 2029/2030. (4) a real
+  PATCH /api/events/:id endpoint added (service + route + OpenAPI + tests)
+  so the README's create/edit/publish claim is true; OpenAPI snapshot
+  regenerated; docs/api-examples.md documents it. (5) the rambling
+  toPublicBooking comment rewritten. (6) search's load-all-then-page
+  behaviour documented in README known scope.
+- **What was wrong (or "nothing"):** the review was right on every point;
+  the suite is 169/169 after the changes.

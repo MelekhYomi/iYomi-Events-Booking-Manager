@@ -55,7 +55,7 @@ import { requireActor } from './eventService.js';
 // internal id, the owner's userId, and the gateway chargeId. Reference,
 // eventId/tierId, quantity, amountCents, status, timestamps stay visible.
 function toPublicBooking(booking) {
-  const { id, userId, chargeId, ...visible } = booking; // Destructure OUT the three private fields; ...visible keeps the rest (chargeId is undefined until paid — rest-spread drops it either way when undefined? No: it is extracted, so never present).
+  const { id, userId, chargeId, ...visible } = booking; // Destructure OUT the three private fields; ...visible keeps the rest (chargeId exists only after payment, and is always stripped here).
   return visible; // The public shape (a fresh object; the stored record is untouched).
 } // End of toPublicBooking().
 
@@ -121,6 +121,9 @@ export function createBookingService({ repository, paymentGateway, clock, now, s
       if (!event || event.status !== 'published') { // Draft/unpublished (or dangling) events take no bookings...
         throw new DomainError('INVALID_STATE', 'This event is not open for booking'); // ...409 INVALID_STATE (the tier exists; the EVENT is not open).
       } // End of open-for-booking guard.
+      if (event.startsAt && new Date(event.startsAt).getTime() <= nowFn().getTime()) { // Doors have opened (canonical ISO; the truthiness guard tolerates legacy rows without a date)...
+        throw new DomainError('EVENT_STARTED', 'This event has already started'); // ...409: selling tickets after the show starts only manufactures refund disputes - refunds already refuse after start (one consistent rule).
+      } // End of started guard.
       // THE OVERSELL FIX: ONE atomic reservation decides — no read-check-write.
       // (The `tier` read above is only for event/price facts; it is never used
       // to decide availability, because that decision must be atomic.)
@@ -178,8 +181,26 @@ export function createBookingService({ repository, paymentGateway, clock, now, s
       if (charge.status !== 'succeeded') { // Declined...
         throw new DomainError('PAYMENT_DECLINED', 'The card was declined. Try another card.'); // ...402, and the booking was NEVER mutated — it stays pending for a retry (S07).
       } // End of decline branch.
-      const paid = { ...booking, status: 'paid', chargeId: charge.chargeId, paidAt: nowFn().toISOString() }; // The paid record: status flip + gateway receipt id (Build 8 refunds need it) + paid timestamp.
-      return toPublicBooking(await repository.updateBooking(paid)); // Persist + public view (chargeId stripped by toPublicBooking).
+      // CAS, NOT an overwrite (the last exactly-once gap, closed): the gateway
+      // await above is a race window - a cancel or the expiry sweep may have
+      // resolved this booking (and RELEASED its seats) while the charge was
+      // in flight. A plain updateBooking would resurrect it as 'paid' and let
+      // the freed seat sell again (2 paid bookings, 1 seat). transitionBooking
+      // is the same compare-and-set every other status change uses: exactly
+      // one of {pay, cancel, expiry} can win.
+      const paid = await repository.transitionBooking(booking.reference, 'pending', { status: 'paid', chargeId: charge.chargeId, paidAt: nowFn().toISOString() }); // CAS pending -> paid, carrying the gateway receipt id (Build 8 refunds need it) + paid timestamp.
+      if (!paid) { // Lost the CAS: someone resolved the booking while we were charging.
+        const current = await repository.findBookingByReference(booking.reference); // Re-read to see the winner's outcome...
+        if (current?.status === 'paid') return toPublicBooking(current); // ...a concurrent pay won: the gateway is idempotent per reference, so this is the SAME charge - return the paid booking (never reverse a valid payment).
+        try { // ...otherwise the booking is cancelled/expired and its seats were already released: reverse the charge,
+          await paymentGateway.refund({ amountCents: booking.amountCents, chargeId: charge.chargeId, idempotencyKey: `refund:${booking.reference}` }); // idempotent per booking, so a retried request cannot double-reverse.
+        } catch { // ...unless even the reversal fails,
+          throw new DomainError('REFUND_FAILED', 'Your payment went through but the booking had already been resolved and the automatic reversal failed. Contact support with your booking reference.'); // ...which we must say honestly (502), never hide.
+        } // End of reversal guard.
+        if (isHoldExpired(booking)) throw new DomainError('BOOKING_EXPIRED', 'This booking expired before payment completed - your payment has been reversed'); // Expiry won: name it distinctly (nothing kept, nothing oversold).
+        throw new DomainError('INVALID_TRANSITION', 'This booking was cancelled while the payment was processing - your payment has been reversed'); // A cancel won: same honest outcome.
+      } // End of lost-CAS branch.
+      return toPublicBooking(paid); // Persist + public view (chargeId stripped by toPublicBooking).
     }, // End of pay.
 
     // cancel(actor, reference): cancel pending (free) or paid (refund by policy) — S09.

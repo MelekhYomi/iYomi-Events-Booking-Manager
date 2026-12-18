@@ -89,6 +89,19 @@ curl -s -X POST http://localhost:3000/api/events/$EVENT_ID/unpublish -H "Authori
 
 (Publish it again before you carry on.)
 
+## 3b. Edit the event (organizer)
+
+```bash
+curl -s -X PATCH http://localhost:3000/api/events/$EVENT_ID \
+  -H "Authorization: Bearer $ORG_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"title":"Lagos Tech Meetup (November)","startsAt":"2029-12-05T18:00:00Z"}'
+```
+
+`200` with the updated event. Send at least one of `title`, `city`, `venue`,
+`startsAt`; omitted fields keep their values. `id`, `organizerId` and
+`status` are never editable here (status changes via publish/unpublish) —
+an empty patch is `400 VALIDATION`, and somebody else's event is `403`.
+
 ## 4. Search published events (anyone)
 
 All query parameters are optional: `q` (title or venue), `city`, `from`, `to`

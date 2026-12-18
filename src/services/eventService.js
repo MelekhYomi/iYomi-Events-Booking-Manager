@@ -113,6 +113,24 @@ export function createEventService({ repository }) {
       return { ...saved, seatsLeft: saved.capacity - saved.sold }; // API tier view: the record + derived seatsLeft (== capacity at birth).
     }, // End of addTier.
 
+    // updateEvent(actor, eventId, input): edit YOUR event's public facts (S02 through the API).
+    // Only title/city/venue/startsAt are editable: id and organizerId are server-owned, and
+    // status changes go through publish/unpublish (which own their own rules). A partial
+    // patch - fields the client did not send are left exactly as stored.
+    async updateEvent(actor, eventId, input) {
+      const event = await getOwnEvent(requireActor(actor), eventId); // Identity (401) + existence (404) + ownership (403) BEFORE field work.
+      const { title, city, venue, startsAt } = requireObject(input); // Body shape (400); destructuring ignores unknown fields (no mass assignment of status/id).
+      const patch = {}; // Only what the client actually sent.
+      if (title !== undefined) patch.title = requireText(title, 'title'); // Same rules as create: present text.
+      if (city !== undefined) patch.city = requireText(city, 'city'); // Exact-city text (search matches it case-insensitively).
+      if (venue !== undefined) patch.venue = String(venue).trim(); // Venue stays optional/trimmed (the create rule).
+      if (startsAt !== undefined) patch.startsAt = requireDate(startsAt, 'startsAt'); // Real date -> canonical ISO.
+      if (Object.keys(patch).length === 0) { // Nothing sent...
+        throw new DomainError('VALIDATION', 'Provide at least one of title, city, venue or startsAt'); // ...is a client mistake (400), not a silent no-op.
+      } // End of empty-patch guard.
+      return withTiers(repository, await repository.updateEvent({ ...event, ...patch })); // Persist the merge and return the usual API view.
+    }, // End of updateEvent.
+
     // publishEvent(actor, eventId): draft -> published (S04 through the API).
     async publishEvent(actor, eventId) {
       const event = await getOwnEvent(requireActor(actor), eventId); // Identity + existence + ownership, in that order.

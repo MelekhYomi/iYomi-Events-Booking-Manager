@@ -92,6 +92,10 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     status: 200, // Read.
     body: await eventService.getEvent(optionalUser(request), params.id), // Optional actor (null when anonymous; INVALID token still 401s via optionalUser).
   })); // End of GET /api/events/:id.
+  router.patch('/api/events/:id', async ({ request, params, body }) => ({ // EDIT EVENT (organizer-owner): 200 + updated view.
+    status: 200, // State change.
+    body: await eventService.updateEvent(requireRole(request, 'organizer'), params.id, body), // Role gate here; ownership + field rules in service.
+  })); // End of PATCH /api/events/:id.
   router.post('/api/events/:id/tiers', async ({ request, params, body }) => ({ // ADD TIER (organizer-owner): 201.
     status: 201, // Created.
     body: await eventService.addTier(requireRole(request, 'organizer'), params.id, body), // Role here; ownership+fields in service.
