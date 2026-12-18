@@ -56,6 +56,7 @@ describe('OpenAPI document', () => { // Drift-guard suite.
       'POST /api/events', // Create draft.
       'GET /api/events', // Public search.
       'GET /api/events/{id}', // Event detail.
+      'PATCH /api/events/{id}', // Edit own event.
       'POST /api/events/{id}/tiers', // Tier creation.
       'POST /api/events/{id}/publish', // Publish.
       'POST /api/events/{id}/unpublish', // Unpublish.

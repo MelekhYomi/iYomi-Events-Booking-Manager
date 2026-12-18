@@ -335,3 +335,4 @@ test/                   Node test suites
 - The app does not terminate TLS itself; use HTTPS at the hosting layer for real deployment.
 - The documentation page at `/docs.html` loads Scalar from a CDN. That allowance is scoped only to the docs response; application pages retain the stricter same-origin CSP.
 - QR encoding uses a vendored MIT-licensed encoder in `public/js/qr.js`; VibeGate has no npm dependencies.
+- Event search loads every published event (with tiers) on each request and then pages in memory. That is instant at class scale and keeps the domain rules pure, but a deployment with very large catalogues would need repository-level paging (`LIMIT`/`OFFSET` pushed into SQLite) before the seeder's 1,000,000-event ceiling becomes searchable at speed.

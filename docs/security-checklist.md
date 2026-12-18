@@ -29,6 +29,13 @@ an assessor can verify rather than trust.
 - No HTTPS termination in-app (TLS belongs to the hosting layer in front).
 - Payments are a mock gateway by design: no card numbers ever reach this
   server, and no real money moves.
+- **Signup lets anyone choose the `staff` (or `organizer`) role.** Staff can
+  check tickets in at any event, so in a real product role assignment would
+  be invite/admin-controlled; here it is open on purpose so the capstone can
+  be evaluated without user management. The judge accounts are pre-seeded;
+  no privilege escalation beyond the role you sign up for is possible.
+- The serverless submission deployment uses in-memory storage per instance
+  (state resets on cold start; the judge seed re-creates the demo data).
 
 ## Pre-demo checks
 

@@ -184,6 +184,22 @@ export const openApiDocument = { // The complete document returned by GET /opena
         parameters: [eventIdParam], // Event-id path parameter.
         responses: { 200: { description: 'The event and its tiers.', ...json(ref('EventDetail')) }, 401: errors.unauthenticated, 404: errors.notFound }, // Visibility-aware responses.
       }, // End of GET single-event operation.
+      patch: { // PATCH operation definition (partial edit).
+        tags: ['Events'], // Group under Events.
+        summary: 'Edit an event', // Short operation name.
+        description: 'Partially updates **your own** event: title, city, venue and/or startsAt. Omitted fields keep their stored values; id, organizerId and status are never client-settable (status changes via publish/unpublish). (S02)', // Edit contract.
+        operationId: 'updateEvent', // Stable operation id.
+        security: asUser, // Bearer token required; organizer-owner enforced server-side.
+        parameters: [eventIdParam], // Event-id path parameter.
+        requestBody: { required: true, ...json({ type: 'object', minProperties: 1, properties: { title: { type: 'string' }, city: { type: 'string' }, venue: { type: 'string' }, startsAt: { type: 'string', format: 'date-time' } } }) }, // Patch schema (at least one editable field).
+        responses: { // Possible responses.
+          200: { description: 'The updated event.', ...json(ref('EventDetail')) }, // Updated view.
+          400: errors.validation, // Shape or field refusal (or an empty patch).
+          401: errors.unauthenticated, // Authentication refusal.
+          403: errors.forbidden, // Not your event.
+          404: errors.notFound, // Unknown id.
+        }, // End of edit responses.
+      }, // End of PATCH single-event operation.
     }, // End of single-event path.
     '/api/events/{id}/tiers': { // Tier creation endpoint.
       post: { // POST operation definition.
