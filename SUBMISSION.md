@@ -155,17 +155,6 @@ Educational-demo terms, acceptable use of the public judge credentials, availabi
 **Demo video:** <https://drive.google.com/file/d/1UkMOTpK3V0CJhdk3WILCI36f14gvwAcw/view?usp=sharing>
 (Google Drive · "Event Ticketing and Booking System.mp4" · shared anyone-with-the-link, verified publicly downloadable)
 
-Suggested shot list (≈6 minutes):
-
-| Time | Scene |
-|---|---|
-| 0:00–0:30 | Title: VibeGate + live URL; open the site on desktop **and** phone-width (responsive proof). |
-| 0:30–1:30 | **Organizer** (incognito): log in → create event → add tier → publish → it appears on Home. |
-| 1:30–3:00 | **Attendee:** log in → search/filter/paginate → book → pay `4242 4242 4242 4242` → My Tickets shows the signed QR. |
-| 3:00–4:00 | **Staff:** Door Check-in → paste/scan the QR → admitted; scan again → refused with the first check-in time. |
-| 4:00–5:00 | **Waitlist/refund:** sold-out Kano tier → join waitlist → attendee 2 cancels (refund quote) → seat offered → accept → pay. |
-| 5:00–6:00 | **Repo tour:** build branches/tags, PR history, AI log, `npm test` (162/162), close on the live URL + this file. |
-
 ## 13. Quick index of every link
 
 - Live site: <https://vgevents.vercel.app/> · API docs: `/docs.html` ·
