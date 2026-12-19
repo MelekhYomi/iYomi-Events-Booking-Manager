@@ -57,7 +57,7 @@ body {
 /* --- Header (shared frame) ---------------------------------------------------- */
 /* Brand bar: plum ink strip with a coral baseline accent. */
 .site-header {
-  display: flex; /* Row: brand left, context pill right. */
+  display: flex; /* Row: brand left, session nav right. */
   justify-content: space-between; /* Opposite edges. */
   align-items: center; /* One shared baseline. */
   gap: 16px; /* Minimum breathing room when wrapping. */
@@ -470,7 +470,7 @@ body {
 } /* End of reduced-motion. */
 
 /* --- Build 7: session nav, auth, tickets, dashboard ------------------------------------- */
-/* Header right cluster: build pill + session links share the bar's right edge. */
+/* Header right cluster: session links share the bar's right edge. */
 .header-right { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; } /* Cluster layout. */
 
 /* Session nav cluster (filled by ui.js initSessionNav): inline link row on plum. */
