@@ -1013,3 +1013,20 @@ what you found. Your instructor will read this.
   behaviour documented in README known scope.
 - **What was wrong (or "nothing"):** the review was right on every point;
   the suite is 169/169 after the changes.
+
+### Prompt (follow-up 4): clean developer language out of the UI (video-ready)
+- **What I asked:** the app still showed "Build 7 · Connected app" pills and
+  build-numbered footers; remove placeholders/technical language so the demo
+  video shows a finished product.
+- **What came back:** header pills removed from all six pages; footers
+  rewritten as user-facing one-liners (no build numbers, no "real API",
+  no "kobo/decimals"); the checkout's "Payment is mocked with test cards"
+  and "Test cards: ... pays ... declines" notes became "No real payment is
+  taken..." and "Demo checkout - use 4242 4242 4242 4242..."; the login
+  privacy note no longer says scrypt/session token; the in-app privacy page
+  says "Session: a signed login token..." instead of HS256 jargon. Code
+  comments keep every build reference (the commenting standard is an
+  assessment requirement - only the rendered UI was cleaned).
+- **What was wrong (or "nothing"):** nothing functional - purely
+  presentation copy. 169/169 tests still pass; verified visually on the
+  home page (clean header, footer with policy links).
