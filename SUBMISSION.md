@@ -152,8 +152,8 @@ Educational-demo terms, acceptable use of the public judge credentials, availabi
 
 ## 12. Video demo (4–8 minutes)
 
-**[LINK TO BE ADDED AFTER RECORDING — upload to Google Drive, set sharing to
-“Anyone with the link → Viewer”, paste the link here.]**
+**Demo video:** <https://drive.google.com/file/d/1UkMOTpK3V0CJhdk3WILCI36f14gvwAcw/view?usp=sharing>
+(Google Drive · "Event Ticketing and Booking System.mp4" · shared anyone-with-the-link, verified publicly downloadable)
 
 Suggested shot list (≈6 minutes):
 
