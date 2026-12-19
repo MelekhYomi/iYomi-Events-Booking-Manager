@@ -290,7 +290,7 @@ function renderSummary(panel) {
       totalEl, // ...live value (updateSummary owns it).
     ]), // End of total row.
     bookBtn, // The hold action.
-    el('p', { class: 'panel-note', text: 'Payment is mocked with test cards — no real money moves. Seats stay held while your booking is pending.' }), // Honest payment framing (real API, mock gateway).
+    el('p', { class: 'panel-note', text: 'No real payment is taken. Your seats stay held for 15 minutes while you check out.' }), // Honest, user-facing framing (the mock gateway is a demo detail, not UI language).
   ); // End of summary panel.
   updateSummary(); // Initial validation/price pass (also disables Book when sold out... updateSummary enables when valid; sold-out max=0 keeps disabled via invalid branch).
   if (max === 0) bookBtn.disabled = true; // Sold-out/no-tier: Book stays disabled with its "Sold out" label (updateSummary's valid path can't enable here since value check fails at max 0... belt-and-braces explicit).
@@ -343,7 +343,7 @@ function renderCheckout(panel) {
       el('div', { class: 'field' }, [el('label', { for: 'ccExpiry', text: 'Expiry (MM/YY)' }), expiryInput]), // Expiry.
       el('div', { class: 'field' }, [el('label', { for: 'ccCvc', text: 'CVC' }), cvcInput]), // CVC.
     ]), // End of row.
-    el('p', { class: 'demo-hint', text: 'Test cards: 4242 4242 4242 4242 pays · 4000 0000 0000 0002 declines. Any future expiry, any 3-digit CVC.' }), // The demo contract, on the form itself.
+    el('p', { class: 'demo-hint', text: 'Demo checkout — no real charge. Use 4242 4242 4242 4242 with any future expiry and any 3-digit CVC.' }), // Friendly card hint (the test-card mapping lives in code, not in the copy).
     payBtn, // Submit.
   ]); // End of pay form.
   const showPayError = (message) => { errorBox.textContent = message; errorBox.hidden = false; }; // One door for payment errors (unhide + text).
